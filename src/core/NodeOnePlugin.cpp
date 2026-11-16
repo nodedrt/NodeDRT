@@ -355,6 +355,9 @@ private:
 
     void render(const OFX::RenderArguments& args) override
     {
+        // One render at a time per instance: the instance keeps working
+        // buffers between frames (see _renderMutex).
+        std::lock_guard<std::mutex> renderLock(_renderMutex);
         std::unique_ptr<OFX::Image> dst(_dstClip->fetchImage(args.time));
         std::unique_ptr<OFX::Image> src(_srcClip->fetchImage(args.time));
         if (!dst || !src) OFX::throwSuiteStatusException(kOfxStatFailed);
@@ -489,6 +492,9 @@ private:
     OFX::StringParam* _lutName = nullptr;
     bool _crvSync = false;   // Curve View : synchronisation Trims <-> Scopes en cours
     std::vector<float> _lutTmp;
+    // The Deliver page may render several frames of one instance at once.
+    // The working buffers (_lutTmp, _scratch) serve one render at a time.
+    std::mutex _renderMutex;
     MetalScratch* _scratch = nullptr;
 };
 
@@ -576,7 +582,9 @@ void describePlugin(const PluginDef& def, OFX::ImageEffectDescriptor& desc)
     desc.setTemporalClipAccess(false);
     desc.setRenderTwiceAlways(false);
     desc.setSupportsMultipleClipPARs(false);
-    desc.setRenderThreadSafety(OFX::eRenderFullySafe);
+    // Instance-safe: several instances render in parallel, one instance
+    // renders one frame at a time (it keeps working buffers between frames).
+    desc.setRenderThreadSafety(OFX::eRenderInstanceSafe);
 #if defined(__APPLE__)
     desc.setSupportsMetalRender(true);
 #endif

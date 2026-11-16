@@ -339,7 +339,44 @@ struct MetalScratch {
     // skin mask pre-pass: one W x H x 4 plane per look pass
     id<MTLBuffer> skin = nil;
     NSUInteger skinBytes = 0;
+    // CONCURRENT RENDERS. On the Deliver page the host renders several frames
+    // of one instance at the same time, sometimes on another queue or GPU than
+    // the viewer's. The buffers above belong to one render at a time:
+    //   m         held while a render encodes with them;
+    //   dev       the GPU they were made on - another GPU starts from nothing;
+    //   lastCb    the last render that used them, and lastQueue its queue. The
+    //             same queue runs its command buffers in order; a render on
+    //             another queue first waits for that one to finish.
+    std::mutex m;
+    id<MTLDevice> dev = nil;
+    id<MTLCommandBuffer> lastCb = nil;
+    id<MTLCommandQueue> lastQueue = nil;   // held, so its address is never reused
 };
+
+// Called with s->m held, before a render touches the scratch buffers.
+static void scratchBegin(MetalScratch* s, id<MTLDevice> dev, id<MTLCommandQueue> queue)
+{
+    if (s->lastCb && s->lastQueue != queue) [s->lastCb waitUntilCompleted];
+    if (s->dev != dev) {
+        if (s->lastCb) [s->lastCb waitUntilCompleted];
+        s->buf[0] = nil; s->buf[1] = nil; s->bytes = 0;
+        s->lutBuf = nil; s->lutHeld = nullptr;
+        s->input = nil; s->inputBytes = 0;
+        for (int i = 0; i < 6; ++i) { s->tex[i] = nil; s->texBytes[i] = 0; }
+        for (int i = 0; i < 3; ++i) { s->tbl[i] = nil; s->tblData[i].clear(); }
+        for (int i = 0; i < 5; ++i) { s->dens[i] = nil; s->densBytes[i] = 0; }
+        s->skin = nil; s->skinBytes = 0;
+        s->dev = dev;
+    }
+    if (s->lastQueue != queue) { s->lastCb = nil; s->lastQueue = nil; }
+}
+
+// Called with s->m held, once the render's command buffer is committed.
+static void scratchEnd(MetalScratch* s, id<MTLCommandBuffer> cb, id<MTLCommandQueue> queue)
+{
+    s->lastCb = cb;
+    s->lastQueue = queue;
+}
 
 MetalScratch* metalScratchCreate() { return new MetalScratch(); }
 
@@ -355,6 +392,10 @@ void metalScratchDestroy(MetalScratch* s)
         for (int i = 0; i < 3; ++i) s->tbl[i] = nil;
         for (int i = 0; i < 5; ++i) s->dens[i] = nil;
         s->skin = nil;
+        if (s->lastCb) [s->lastCb waitUntilCompleted];
+        s->lastCb = nil;
+        s->lastQueue = nil;
+        s->dev = nil;
     }
     delete s;
 }
@@ -851,6 +892,12 @@ bool metalRender(const MetalJob& j, std::string& error)
             return false;
         }
         id<MTLDevice> dev = queue.device;
+        // One render at a time per instance on the scratch buffers.
+        std::unique_lock<std::mutex> scratchLock;
+        if (j.scratch) {
+            scratchLock = std::unique_lock<std::mutex>(j.scratch->m);
+            scratchBegin(j.scratch, dev, queue);
+        }
         std::string perr;
         // The specialised kernel when it is ready; the generic one otherwise
         // (waited for only if neither exists yet - the very first frame).
@@ -1010,6 +1057,7 @@ bool metalRender(const MetalJob& j, std::string& error)
         if (j.lut)
             encodeLut(cb, lutPso, *j.lut, lutTable, stageOut, stageOutRow, dst, j.dstRowFloats, j.width, j.height);
         [cb commit];
+        if (j.scratch) scratchEnd(j.scratch, cb, queue);
         return true;
     }
 }
@@ -1025,6 +1073,11 @@ bool metalRenderChain(const ChainMetalJob& j, std::string& error)
             return false;
         }
         id<MTLDevice> dev = queue.device;
+        std::unique_lock<std::mutex> scratchLock;
+        if (j.scratch) {
+            scratchLock = std::unique_lock<std::mutex>(j.scratch->m);
+            scratchBegin(j.scratch, dev, queue);
+        }
 
         // Nothing enabled: pass the picture through.
         if (j.nStages <= 0) {
@@ -1106,6 +1159,7 @@ bool metalRenderChain(const ChainMetalJob& j, std::string& error)
             inRow = outRow;
         }
         [cb commit];
+        if (j.scratch) scratchEnd(j.scratch, cb, queue);
         return true;
     }
 }
