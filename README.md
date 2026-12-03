@@ -67,6 +67,14 @@ Node DRT v2 has its own plugin identifier and installs **next to** Node DRT 1.x.
 
 ---
 
+## Also in this repository: Node DRT V2.0
+
+[`node-drt-v2.0/`](node-drt-v2.0/) is the complete source of **Node DRT
+V2.0**, the version after v2: refined Highlight Density, new Skin tools, a
+Reset per sub-section and faster rendering. Same licence (GPLv3).
+
+---
+
 ## Also in this repository: Node Scene
 
 [`node-scene/`](node-scene/) is the complete source of **Node Scene**, the
