@@ -67,6 +67,14 @@ Node DRT v2 has its own plugin identifier and installs **next to** Node DRT 1.x.
 
 ---
 
+## Also in this repository: Node Scene
+
+[`node-scene/`](node-scene/) is the complete source of **Node Scene**, the
+scene-referred little brother of Node DRT: the same grading tools, without the
+display rendering and without the film looks. Same licence (GPLv3).
+
+---
+
 ## Building
 
 macOS, Xcode Command Line Tools (`xcode-select --install`), Python 3.
