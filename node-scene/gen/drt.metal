@@ -5639,8 +5639,20 @@ __DEVICE__ float3 dctl_transform(__PARAMSREF__ DctlParams& P_, int p_Width, int 
       const int ml = (((skin_hi*skin_int) != 0.0f || (skin_mid*skin_int) != 0.0f || (skin_sh*skin_int) != 0.0f) && !(skin_light_bypass || skin_bypass)) ? 1 : 0;
       float mk = (mc && !ml) ? sk_w_scene : ((mc && ml) ? _fmaxf(sk_w_scene, sk_wl_scene) : sk_wl_scene);
       mk = _clampf(mk, 0.0f, 1.0f);
-      const float gy = _fmaxf(off_lum(rgb), 0.0f)*0.5f;
-      rgb = make_float3(gy + (rgb.x - gy)*mk, gy + (rgb.y - gy)*mk, gy + (rgb.z - gy)*mk);
+      
+      
+      
+      
+      
+      
+      const float sm_l = _fmaxf(_fmaxf(off_lum(rgb), 0.3f*_fmaxf(rgb.x, _fmaxf(rgb.y, rgb.z))), 1.0e-5f);
+      const float sm_ev = _clampf(_log2f(sm_l/0.18f), -6.0f, 4.0f);
+      const float sm_g = 0.18f*_exp2f(0.5f*sm_ev - 0.4f);
+      const float sm_c = 0.18f*_exp2f(0.5f*sm_ev + 0.5f);
+      const float3 sm_cy = make_float3(0.04f, 0.62f, 1.0f);
+      const float sm_cl = _fmaxf(off_lum(sm_cy), 1.0e-4f);
+      const float3 sm_cyan = make_float3(sm_cy.x*sm_c/sm_cl, sm_cy.y*sm_c/sm_cl, sm_cy.z*sm_c/sm_cl);
+      rgb = make_float3(sm_g + (sm_cyan.x - sm_g)*mk, sm_g + (sm_cyan.y - sm_g)*mk, sm_g + (sm_cyan.z - sm_g)*mk);
     }
     
     rgb = vdot(off_w_to_in, rgb);

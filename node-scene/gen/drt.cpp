@@ -5499,8 +5499,20 @@ __DEVICE__ float3 dctl_transform(__PARAMSREF__ DctlParams& P_, int p_Width, int 
       const int ml = (((skin_hi*skin_int) != 0.0f || (skin_mid*skin_int) != 0.0f || (skin_sh*skin_int) != 0.0f) && !(skin_light_bypass || skin_bypass)) ? 1 : 0;
       float mk = (mc && !ml) ? sk_w_scene : ((mc && ml) ? _fmaxf(sk_w_scene, sk_wl_scene) : sk_wl_scene);
       mk = _clampf(mk, 0.0f, 1.0f);
-      const float gy = _fmaxf(off_lum(rgb), 0.0f)*0.5f;
-      rgb = make_float3(gy + (rgb.x - gy)*mk, gy + (rgb.y - gy)*mk, gy + (rgb.z - gy)*mk);
+      
+      
+      
+      
+      
+      
+      const float sm_l = _fmaxf(_fmaxf(off_lum(rgb), 0.3f*_fmaxf(rgb.x, _fmaxf(rgb.y, rgb.z))), 1.0e-5f);
+      const float sm_ev = _clampf(_log2f(sm_l/0.18f), -6.0f, 4.0f);
+      const float sm_g = 0.18f*_exp2f(0.5f*sm_ev - 0.4f);
+      const float sm_c = 0.18f*_exp2f(0.5f*sm_ev + 0.5f);
+      const float3 sm_cy = make_float3(0.04f, 0.62f, 1.0f);
+      const float sm_cl = _fmaxf(off_lum(sm_cy), 1.0e-4f);
+      const float3 sm_cyan = make_float3(sm_cy.x*sm_c/sm_cl, sm_cy.y*sm_c/sm_cl, sm_cy.z*sm_c/sm_cl);
+      rgb = make_float3(sm_g + (sm_cyan.x - sm_g)*mk, sm_g + (sm_cyan.y - sm_g)*mk, sm_g + (sm_cyan.z - sm_g)*mk);
     }
     
     rgb = vdot(off_w_to_in, rgb);
@@ -6569,7 +6581,7 @@ static void cpu_render(const void* pv, const float* src, ptrdiff_t srcRowFloats,
 }
 } // namespace nodeone_drt
 
-#line 6573 "gen/drt.cpp"
+#line 6585 "gen/drt.cpp"
 namespace nodeone_drt {
 static const char* const kMetalSource =
 R"NODEONE(// =============================================================================
@@ -12239,8 +12251,20 @@ R"NODEONE(t3(1.0f, 1.0f, 1.0f);
       const int ml = (((skin_hi*skin_int) != 0.0f || (skin_mid*skin_int) != 0.0f || (skin_sh*skin_int) != 0.0f) && !(skin_light_bypass || skin_bypass)) ? 1 : 0;
       float mk = (mc && !ml) ? sk_w_scene : ((mc && ml) ? _fmaxf(sk_w_scene, sk_wl_scene) : sk_wl_scene);
       mk = _clampf(mk, 0.0f, 1.0f);
-      const float gy = _fmaxf(off_lum(rgb), 0.0f)*0.5f;
-      rgb = make_float3(gy + (rgb.x - gy)*mk, gy + (rgb.y - gy)*mk, gy + (rgb.z - gy)*mk);
+      
+      
+      
+      
+      
+      
+      const float sm_l = _fmaxf(_fmaxf(off_lum(rgb), 0.3f*_fmaxf(rgb.x, _fmaxf(rgb.y, rgb.z))), 1.0e-5f);
+      const float sm_ev = _clampf(_log2f(sm_l/0.18f), -6.0f, 4.0f);
+      const float sm_g = 0.18f*_exp2f(0.5f*sm_ev - 0.4f);
+      const float sm_c = 0.18f*_exp2f(0.5f*sm_ev + 0.5f);
+      const float3 sm_cy = make_float3(0.04f, 0.62f, 1.0f);
+      const float sm_cl = _fmaxf(off_lum(sm_cy), 1.0e-4f);
+      const float3 sm_cyan = make_float3(sm_cy.x*sm_c/sm_cl, sm_cy.y*sm_c/sm_cl, sm_cy.z*sm_c/sm_cl);
+      rgb = make_float3(sm_g + (sm_cyan.x - sm_g)*mk, sm_g + (sm_cyan.y - sm_g)*mk, sm_g + (sm_cyan.z - sm_g)*mk);
     }
     
     rgb = vdot(off_w_to_in, rgb);
@@ -12637,7 +12661,8 @@ R"NODEONE(t3(1.0f, 1.0f, 1.0f);
 
     
     ptm_ach_d = complement_power(ach_d, ptm_high_st)*(1.0f - ts_pt) + ach_d*ach_d*ts_pt;
-    ptm_sc *= sigmoid_cubic(ptm_ach_d, ptm_high*ts_pt);
+    p)NODEONE"
+R"NODEONE(tm_sc *= sigmoid_cubic(ptm_ach_d, ptm_high*ts_pt);
     
     
     
@@ -12674,8 +12699,7 @@ R"NODEONE(t3(1.0f, 1.0f, 1.0f);
 
   
   if (hs_rgb_enable) {
-)NODEONE"
-R"NODEONE(    float3 hs_rgb = ha_rgb*_powf(ts_pt, 1.0f/hs_rgb_rng);
+    float3 hs_rgb = ha_rgb*_powf(ts_pt, 1.0f/hs_rgb_rng);
     float3 hsf = make_float3(hs_rgb.x*hs_r, hs_rgb.y*-hs_g, hs_rgb.z*-hs_b);
     hsf = make_float3(hsf.z - hsf.y, hsf.x - hsf.z, hsf.y - hsf.x);
     rgb += hsf;
@@ -13124,7 +13148,8 @@ R"NODEONE(    float3 hs_rgb = ha_rgb*_powf(ts_pt, 1.0f/hs_rgb_rng);
         rgb.y = ovl_mix(rgb.y, 0.3200f, aout);
         rgb.z = ovl_mix(rgb.z, 0.3200f, aout);
         if (off_full) off_fcs = off_mix3(off_fcs, off_grey_scene(0.3200f), aout);
-        float a = ovl_cov(ovl_rrect_sdf(zpx, zpy, ccx, zcy, 0.5f*zcw, 0.5f*zch, 0.12f*zch));
+        )NODEONE"
+R"NODEONE(float a = ovl_cov(ovl_rrect_sdf(zpx, zpy, ccx, zcy, 0.5f*zcw, 0.5f*zch, 0.12f*zch));
         if (a <= 0.0f) continue;
         float3 sw = fc_zone_color(z);
         if ((eotf > 0) && (eotf < 4)) sw = spowf3(sw, 1.0f/eotf_p);
@@ -13134,8 +13159,7 @@ R"NODEONE(    float3 hs_rgb = ha_rgb*_powf(ts_pt, 1.0f/hs_rgb_rng);
         rgb.y = ovl_mix(rgb.y, sw.y, a);
         rgb.z = ovl_mix(rgb.z, sw.z, a);
         if (off_full) off_fcs = off_mix3(off_fcs, off_fc_scene(z), a);
-    )NODEONE"
-R"NODEONE(    
+        
         const float ly = zcy - 2.5f*zsf;
         float tc;
         if (z > 0)      tc = _fmaxf(ovl_glyph_cov(zpx, zpy, ccx - 3.5f*zsf, ly, zsf, 10),
