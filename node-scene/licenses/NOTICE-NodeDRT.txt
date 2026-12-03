@@ -107,8 +107,8 @@ not affiliated with him.
       Full text: MIT-SubtractiveSaturation.txt
 
   Oklab
-      Colour space by Bjorn Ottosson (public domain / MIT), used by Skin Line
-      and by Density to measure hue. Written here from the published formulas;
+      Colour space by Bjorn Ottosson (public domain / MIT), used by Skin Line,
+      the Skin qualifier (NODE_SKIN) and Density to measure hue. Written here from the published formulas;
       no code copied.
 
   OpenFX support library

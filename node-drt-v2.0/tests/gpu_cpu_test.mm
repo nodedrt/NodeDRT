@@ -65,7 +65,7 @@ int main()
             "look_preset=7 display_encoding_preset=3 tn_Lp=1000",
             "look_preset=1 trim_blift=1 trim_wroll=1 trim_blift_pv=1 trim_wroll_pv=-1.5 trim_sh=0.5", "look_preset=4 trim_blift=0.5 trim_wroll=0.7 display_encoding_preset=3 tn_Lp=1000",
             "look_preset=1 skin_zones=1 skn_sat=0.4", "look_preset=1 skin_mid=0.5 skn_sat=0.5 skn_clo=0.6 skn_chi=0.3 skn_llo=0.3 skn_wide=0.2 skn_soft=0.1 skn_rbal=1", "look_preset=1 skin_mid=0.6 skin_sh=-0.7 skn_zsoft=1 crv_enable=1 trim_blift=1",
-            "look_preset=1 skin_check=1 skn_ckm=2 skn_g=-0.5", "look_preset=1 skin_check=1 skn_lum=-0.6 skn_b=0.4 look_intensity=0.5", "skin_hi=1 skin_mid=-1 skin_sh=1 skin_piv=1.5 skn_rec=0.8",
+            "look_preset=1 skin_check=1 skn_ckm=2 skn_g=-0.5", "look_preset=1 skin_check=1 skn_lum=-0.6 skn_b=0.4 look_intensity=0.5", "skin_hi=1 skin_mid=-1 skin_sh=1 skin_piv=1.5 skn_rec=0.8", "look_preset=1 trim_skin=1 skn_sat=0.3", "trim_skin=0.6 skin_mid=0.5 skin_check=1",
         };
         double worst = 0;
         for (const char* S : sc) {

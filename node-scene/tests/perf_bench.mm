@@ -77,16 +77,16 @@ int main(int argc, char** argv)
             {"default", "", 0, 0},
             {"look 250D/2383", "look_preset=1", 0, 0},
             {"look intensity 0.5", "look_preset=1 look_intensity=0.5", 0, 0},
-            {"skin sat 0.3", "trim_skin_sat=0.3", 0, 0},
-            {"skin sat + edge 0.5", "trim_skin_sat=0.3 skin_medge=0.5", 0, 0},
-            {"skin all + line", "trim_skin_sat=0.3 trim_skin=0.5 skin_mid=0.2 skin_medge=0.5", 0, 0},
+            {"skin sat 0.3", "skn_sat=0.3", 0, 0},
+            {"skin sat + soft 1", "skn_sat=0.3 skn_soft=1", 0, 0},
+            {"skin all + light", "skn_sat=0.3 skn_r=0.5 skin_mid=0.2 skin_sh=-0.3", 0, 0},
             {"trims typical", "trim_con=0.2 trim_sh=0.2 trim_hp=0.3 trim_br=0.2 col_dens=0.3 col_weight=0.3", 0, 0},
             {"grain 35mm", "", 1, 0},
             {"grain 65mm", "", 2, 0},
             {"halation", "", 0, 1},
             {"halation + soft", "", 0, 2},
             {"grain + halation", "", 1, 1},
-            {"everything", "look_preset=1 look_intensity=0.5 trim_skin_sat=0.3 skin_medge=0.5 trim_con=0.2", 1, 2},
+            {"everything", "look_preset=1 look_intensity=0.5 skn_sat=0.3 skin_mid=0.4 trim_con=0.2", 1, 2},
         };
         for (const Scenario& S : sc) {
             std::vector<uint32_t> block(def.paramsSize / 4, 0u);

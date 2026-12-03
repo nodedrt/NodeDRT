@@ -10,9 +10,14 @@
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
 
+#include <atomic>
+#include <chrono>
 #include <condition_variable>
+#include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -161,8 +166,48 @@ const int kSpecMaxInFlight = 4;    // compiles running at once
 
 // Key + macros for the settings in this parameter block. A float is fixed only
 // when its bits are exactly +0.0f or 1.0f, so the constant is the value itself.
+// SKIN SANS ATTENTE (V2.0, decembre 2026). Chaque slider de peau qui quitte 0
+// (ou une case de peau qui change) donne une autre variante specialisee a
+// compiler - quelques secondes - pendant lesquelles le noyau generique
+// calculait la cle pixel par pixel, sans pre-calcul : 0.6 s par image en UHD,
+// le retard qu'on sentait en touchant aux sliders de Skin. Il y a donc DEUX
+// etages de variantes avec peau :
+//   - "peau au rendu" (skinRuntime) : aucun reglage de peau n'y est fige, ils
+//     sont lus au rendu. Compilees d'avance en tache de fond, des que le
+//     plugin rend une image (voir metalRender) : pretes avant le premier
+//     slider touche, et valables quelles que soient les valeurs de peau ;
+//   - la variante entierement specialisee, comme avant, compilee pendant ce
+//     temps et prise des qu'elle est prete (deux fois plus rapide).
+// Meme calcul, meme image dans les deux cas : seule la vitesse change.
+// Reglages de peau STABLES (V2.0) : la variante entierement specialisee ne
+// se compile que quand les reglages n'ont plus bouge depuis kSkinSettle -
+// pendant qu'on regle, aucune compilation ne vient disputer le processeur et
+// le GPU a l'image (c'est ce qui faisait encore des images a 80-100 ms en
+// UHD), "peau au rendu" suffit. Si l'image ne se redessine plus (lecture a
+// l'arret), la compilation est lancee quand meme, en differe.
+const double kSkinSettle = 1.2;   // secondes
+std::atomic<uint64_t> gSkinHash{0}, gSkinGen{0};
+std::atomic<double> gSkinSince{0.0};
+double nowSeconds()
+{
+    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+uint64_t paramsHash(const void* p, size_t n, int salt)
+{
+    uint64_t h = 1469598103934665603ull ^ (uint64_t)salt;
+    const uint8_t* b = static_cast<const uint8_t*>(p);
+    for (size_t i = 0; i < n; ++i) { h ^= b[i]; h *= 1099511628211ull; }
+    return h;
+}
+
+bool isSkinParam(const char* n)
+{
+    return std::strncmp(n, "skn_", 4) == 0 || std::strncmp(n, "skin_", 5) == 0 || std::strcmp(n, "trim_skin") == 0;
+}
+
 std::string specKey(id<MTLDevice> dev, const PluginDef* def, const void* params, NSMutableDictionary* macros,
-                    int skinPrepass, int skinFeat, int offStage = -1, int offNT = 0, int offLast = 0)
+                    int skinPrepass, int skinFeat, int offStage = -1, int offNT = 0, int offLast = 0,
+                    bool skinRuntime = false)
 {
     std::string key = std::to_string((unsigned long long)dev.registryID) + "|" + def->identifier;
     // NODE DRT v3 - DRT Off en etages : un noyau par passe (voir offStages).
@@ -191,10 +236,12 @@ std::string specKey(id<MTLDevice> dev, const PluginDef* def, const void* params,
         key += "|SKINFEAT=" + std::to_string(skinFeat);
         if (macros) macros[@"NODEONE_SKIN_FEAT"] = [NSString stringWithFormat:@"%d", skinFeat];
     }
+    if (skinRuntime) key += "|SKRT";                // reglages de peau lus au rendu
     const uint8_t* b = static_cast<const uint8_t*>(params);
     for (int i = 0; i < def->nParams; ++i) {
         const ParamSpec& p = def->params[i];
         if (p.offset >= kPluginOnly) continue;      // plugin-only / synthetic: not in the block
+        if (skinRuntime && isSkinParam(p.name)) continue;   // voir isSkinParam
         uint32_t bits = 0;
         std::memcpy(&bits, b + p.offset, 4);
         std::string val;
@@ -217,11 +264,16 @@ std::string specKey(id<MTLDevice> dev, const PluginDef* def, const void* params,
 
 void specEvict()   // gSpecMutex held
 {
+    // Les variantes "peau au rendu" (|SKRT) sont gardees en dernier : ce sont
+    // elles qui evitent toute attente quand on touche a la section Skin.
     while (gSpec.size() > kSpecMax) {
         auto victim = gSpec.end();
-        for (auto it = gSpec.begin(); it != gSpec.end(); ++it)
-            if (!it->second.compiling && (victim == gSpec.end() || it->second.lastUse < victim->second.lastUse))
-                victim = it;
+        for (int pass = 0; pass < 2 && victim == gSpec.end(); ++pass)
+            for (auto it = gSpec.begin(); it != gSpec.end(); ++it) {
+                if (it->second.compiling) continue;
+                if (pass == 0 && it->first.find("|SKRT") != std::string::npos) continue;
+                if (victim == gSpec.end() || it->second.lastUse < victim->second.lastUse) victim = it;
+            }
         if (victim == gSpec.end()) return;
         gSpec.erase(victim);
     }
@@ -231,10 +283,12 @@ void specEvict()   // gSpecMutex held
 // its compile is started if it was not already).
 id<MTLComputePipelineState> specializedPipeline(id<MTLDevice> dev, const PluginDef* def, const void* params,
                                                 int skinPrepass = -1, int skinFeat = 0,
-                                                int offStage = -1, int offNT = 0, int offLast = 0)
+                                                int offStage = -1, int offNT = 0, int offLast = 0,
+                                                bool skinRuntime = false, bool startIfMissing = true,
+                                                int maxInFlight = kSpecMaxInFlight)
 {
     if (!dev || !def || !params || !def->metalSource) return nil;
-    const std::string key = specKey(dev, def, params, nil, skinPrepass, skinFeat, offStage, offNT, offLast);
+    const std::string key = specKey(dev, def, params, nil, skinPrepass, skinFeat, offStage, offNT, offLast, skinRuntime);
     {
         std::lock_guard<std::mutex> lock(gSpecMutex);
         auto it = gSpec.find(key);
@@ -242,7 +296,8 @@ id<MTLComputePipelineState> specializedPipeline(id<MTLDevice> dev, const PluginD
             it->second.lastUse = ++gSpecClock;
             return it->second.pso;      // nil while compiling or if it failed
         }
-        if (gSpecInFlight >= kSpecMaxInFlight) return nil;   // try again next frame
+        if (!startIfMissing) return nil;                      // simple consultation
+        if (gSpecInFlight >= maxInFlight) return nil;        // try again next frame
         SpecEntry& e = gSpec[key];
         e.compiling = true;
         e.lastUse = ++gSpecClock;
@@ -250,7 +305,7 @@ id<MTLComputePipelineState> specializedPipeline(id<MTLDevice> dev, const PluginD
         specEvict();
     }
     NSMutableDictionary* macros = [NSMutableDictionary dictionary];
-    specKey(dev, def, params, macros, skinPrepass, skinFeat, offStage, offNT, offLast);
+    specKey(dev, def, params, macros, skinPrepass, skinFeat, offStage, offNT, offLast, skinRuntime);
     MTLCompileOptions* o = compileOptions();
     o.preprocessorMacros = macros;
     NSString* src = [NSString stringWithUTF8String:def->metalSource];
@@ -309,20 +364,28 @@ float specParamF(const PluginDef* def, const void* params, const char* name, boo
 }
 int skinPasses(const PluginDef* def, const void* params)
 {
+    // V2.0 (decembre 2026) : la cle de NODE_SKIN. Elle ne depend que de la
+    // source, pas du look : plan 0 ce que chaque pixel apporte a la cle
+    // (skn_tap) ; avec Light, plan 1 sa couleur en DWG lineaire (skn_tapc) et
+    // plan 2 Light sur sa grille (skn_light_at, lit le plan 1). Memes
+    // conditions que le DCTL (skn_col, skn_lig, skn_need).
     bool ok = true, f = false;
     auto P = [&](const char* n) { const float v = specParamF(def, params, n, f); ok = ok && f; return v; };
-    const float sat = P("trim_skin_sat"), line = P("trim_skin"), colByp0 = P("skin_col_bypass"), allByp = P("skin_bypass");
-    const float colByp = (colByp0 != 0.0f || allByp != 0.0f) ? 1.0f : 0.0f;
-    const float hi = P("skin_hi"), mid = P("skin_mid"), sh = P("skin_sh"), lightByp0 = P("skin_light_bypass");
-    const float lightByp = (lightByp0 != 0.0f || allByp != 0.0f) ? 1.0f : 0.0f;
-    const float zones = P("skin_zones"), lookByp = P("look_bypass"), lookI = P("look_intensity"), chk = P("skin_check");
+    const float byp = P("skin_bypass"), inten = P("skin_int");
+    const float colByp = P("skin_col_bypass"), lightByp = P("skin_light_bypass");
+    const float sat = P("skn_sat"), lum = P("skn_lum"), con = P("skn_con"), r = P("skn_r"), g = P("skn_g"), b = P("skn_b"), rb = P("skn_rbal");
+    const float hi = P("skin_hi"), mid = P("skin_mid"), sh = P("skin_sh");
+    const float line = P("trim_skin");
+    const float zones = P("skin_zones"), chk = P("skin_check");
     if (!ok) return 0;
-    const float sr = P("skin_r"), sg = P("skin_g"), sbb = P("skin_b");
-    const bool active = ((sat != 0.0f || line > 0.0f || sr != 0.0f || sg != 0.0f || sbb != 0.0f) && colByp == 0.0f) ||
-                        ((hi != 0.0f || mid != 0.0f || sh != 0.0f) && lightByp == 0.0f) || zones == 1.0f || chk == 1.0f;
-    if (!active) return 0;
-    const float t = lookByp != 0.0f ? 0.0f : std::fmin(std::fmax(lookI, 0.0f), 1.0f);
-    return (t > 0.0f && t < 1.0f) ? 2 : 1;
+    const float I = byp != 0.0f ? 0.0f : std::fmin(std::fmax(inten, 0.0f), 1.0f);
+    const bool col = colByp == 0.0f && I > 0.0f && (sat != 0.0f || lum != 0.0f || con != 0.0f || r != 0.0f || g != 0.0f || b != 0.0f || rb > 0.0f ||
+                                                     line > 0.0f);   // Skin Line : ponderee par la cle
+    const bool lig = lightByp == 0.0f && I > 0.0f && (hi != 0.0f || mid != 0.0f || sh != 0.0f);
+    // Light : un troisieme plan, Light calcule sur sa grille (plan 2, qui lit
+    // le plan 1). Sans Light, la cle seule suffit (plan 0).
+    if (lig) return 3;
+    return (col || zones == 1.0f || chk == 1.0f) ? 1 : 0;
 }
 
 // NODE DRT v3 - DRT Off, chemin complet : le meme choix que le DCTL (off_full,
@@ -348,7 +411,7 @@ int offStages(const PluginDef* def, const void* params, int& nT)
                        (P("trim_hl_bypass") == 0.0f && (P("trim_hp") != 0.0f || P("trim_hd") != 0.0f || P("trim_hs") != 0.0f ||
                                                         P("trim_br") != 0.0f || P("trim_sh") != 0.0f)) ||
                        (P("trim_con_bypass") == 0.0f && (P("trim_blift") > 0.0f || P("trim_wroll") > 0.0f)) ||
-                       (P("skin_col_bypass") == 0.0f && (P("trim_skin") > 0.0f || P("trim_skin_sat") != 0.0f));
+                       (P("skin_col_bypass") == 0.0f && P("skin_bypass") == 0.0f && P("trim_skin")*P("skin_int") > 0.0f);
     const bool full = look || dtool || P("crv_enable") == 1.0f || P("fc_overlay") == 1.0f || P("skin_zones") == 1.0f ||
                       P("skin_check") == 1.0f || P("trial_mark") == 1.0f;
     if (!ok || !full) return 0;
@@ -958,7 +1021,18 @@ bool metalRender(const MetalJob& j, std::string& error)
         std::string perr;
         // The specialised kernel when it is ready; the generic one otherwise
         // (waited for only if neither exists yet - the very first frame).
-        id<MTLComputePipelineState> pso = specializedPipeline(dev, j.def, j.params);
+        // Effet qui a la section Skin : quand la peau sert, le noyau principal
+        // est celui du pre-calcul (bloc Skin plus bas) - sa variante sans
+        // pre-calcul n'est pas compilee pour rien (moins de compilations en
+        // tache de fond, donc un processeur et un GPU plus libres pendant
+        // qu'on regle). En attendant une variante, celle "peau au rendu"
+        // (voir isSkinParam) : une case de peau cochee ou decochee (Bypass
+        // Skin...) ne la change pas, elle est deja prete.
+        bool skinFx = false;
+        if (j.scratch) specParamF(j.def, j.params, "skn_sat", skinFx);
+        const int spMain = skinFx ? skinPasses(j.def, j.params) : 0;
+        id<MTLComputePipelineState> pso = spMain == 0 ? specializedPipeline(dev, j.def, j.params) : nil;
+        if (!pso && skinFx) pso = specializedPipeline(dev, j.def, j.params, -1, 0, -1, 0, 0, true);
         if (!pso) pso = pipeline(dev, j.def, perr);
 
         if (!pso) {
@@ -1091,20 +1165,102 @@ bool metalRender(const MetalJob& j, std::string& error)
         // Skin mask pre-pass (see skinPasses): when its kernels are ready,
         // what each pixel brings to the mask is written once, then read.
         id<MTLBuffer> skinAux = nil;
+        // Les variantes avec peau, compilees D'AVANCE quand rien d'autre ne se
+        // compile (voir isSkinParam) : pre-calculs 0, 1, 2 et noyaux qui les
+        // lisent. Ne dependant d'aucun reglage de peau, elles sont pretes
+        // avant qu'on touche a la section Skin et le restent ensuite.
+        if (skinFx) {
+            bool idle;
+            // (en meme temps que la variante principale au plus : celle-ci a
+            //  ete demandee juste avant, elle garde la priorite)
+            { std::lock_guard<std::mutex> lock(gSpecMutex); idle = gSpecInFlight <= 1; }
+            if (idle) {
+                // dans l'ordre ou on en a besoin : la cle et son noyau d'abord
+                // deux compilations a la fois au plus : en tache de fond, elles ne
+                // doivent pas ralentir l'image (le processeur et le GPU partagent
+                // la meme enveloppe d'energie)
+                specializedPipeline(dev, j.def, j.params, 0, 0, -1, 0, 0, true, true, 2);
+                specializedPipeline(dev, j.def, j.params, -1, 1, -1, 0, 0, true, true, 2);
+                specializedPipeline(dev, j.def, j.params, -1, 0, -1, 0, 0, true, true, 2);
+                specializedPipeline(dev, j.def, j.params, 1, 0, -1, 0, 0, true, true, 2);
+                specializedPipeline(dev, j.def, j.params, 2, 2, -1, 0, 0, true, true, 2);
+                specializedPipeline(dev, j.def, j.params, -1, 3, -1, 0, 0, true, true, 2);
+            }
+        }
+        static const int skinTierForce = std::getenv("NODEONE_SKIN_RUNTIME") ? 1 : 0;   // banc d'essai
         if (const int sp = j.scratch ? skinPasses(j.def, j.params) : 0) {
-            id<MTLComputePipelineState> pre0 = specializedPipeline(dev, j.def, j.params, 0, 0);
-            id<MTLComputePipelineState> pre1 = sp == 2 ? specializedPipeline(dev, j.def, j.params, 1, 0) : nil;
-            id<MTLComputePipelineState> mainF = specializedPipeline(dev, j.def, j.params, -1, sp);
-            if (pre0 && (sp == 1 || pre1) && mainF) {
+            id<MTLComputePipelineState> pre[3] = {nil, nil, nil};
+            id<MTLComputePipelineState> mainF = nil;
+            bool preOk = false;
+            // "peau au rendu" demandee D'ABORD (elle garde sa place dans la file
+            // de compilation et dans le cache), puis la variante specialisee,
+            // prise des qu'elle est prete.
+            id<MTLComputePipelineState> preT[2][3] = {{nil, nil, nil}, {nil, nil, nil}}, mainT[2] = {nil, nil};
+            bool okT[2] = {false, false};
+            // reglages stables ? (voir kSkinSettle)
+            const double tNow = nowSeconds();
+            const uint64_t h = paramsHash(j.params, j.def->paramsSize, sp);
+            if (h != gSkinHash.load()) {
+                gSkinHash = h; gSkinSince = tNow;
+                const uint64_t g = ++gSkinGen;
+                // compilation differee si plus rien ne bouge (image a l'arret)
+                if (!skinTierForce) {
+                    const PluginDef* dd = j.def;
+                    auto pcopy = std::make_shared<std::vector<uint8_t>>((const uint8_t*)j.params, (const uint8_t*)j.params + dd->paramsSize);
+                    const int spc = sp;
+                    // une compilation a la fois, relancee chaque seconde jusqu'a ce
+                    // que le jeu soit pret - ou que les reglages bougent de nouveau
+                    auto step = std::make_shared<std::function<void()>>();
+                    std::weak_ptr<std::function<void()>> wstep = step;
+                    *step = [dev, dd, pcopy, spc, g, wstep]() {
+                        if (gSkinGen.load() != g) return;   // on a bouge depuis
+                        bool all = specializedPipeline(dev, dd, pcopy->data(), 0, 0, -1, 0, 0, false, true, 1) != nil;
+                        if (spc >= 2) all = (specializedPipeline(dev, dd, pcopy->data(), 1, 0, -1, 0, 0, false, true, 1) != nil) && all;
+                        if (spc >= 3) all = (specializedPipeline(dev, dd, pcopy->data(), 2, 2, -1, 0, 0, false, true, 1) != nil) && all;
+                        all = (specializedPipeline(dev, dd, pcopy->data(), -1, spc, -1, 0, 0, false, true, 1) != nil) && all;
+                        if (all) return;
+                        if (auto st = wstep.lock()) {
+                            auto keep = st;
+                            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)),
+                                           dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ (*keep)(); });
+                        }
+                    };
+                    auto keep0 = step;
+                    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((kSkinSettle + 0.1) * NSEC_PER_SEC)),
+                                   dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ (*keep0)(); });
+                }
+            }
+            const bool skinStable = tNow - gSkinSince.load() >= kSkinSettle;
+            for (int rt = 1; rt >= skinTierForce; --rt) {
+                // la specialisee : prise si elle est deja prete ; compilee
+                // seulement quand "peau au rendu" est prete et les reglages stables
+                const bool start = rt == 1 || (okT[1] && skinStable);
+                const int lim = rt == 1 ? kSpecMaxInFlight : 1;   // la specialisee : une compilation a la fois
+                preT[rt][0] = specializedPipeline(dev, j.def, j.params, 0, 0, -1, 0, 0, rt == 1, start, lim);
+                preT[rt][1] = sp >= 2 ? specializedPipeline(dev, j.def, j.params, 1, 0, -1, 0, 0, rt == 1, start, lim) : nil;
+                preT[rt][2] = sp >= 3 ? specializedPipeline(dev, j.def, j.params, 2, 2, -1, 0, 0, rt == 1, start, lim) : nil;   // lit les plans 0..1
+                mainT[rt] = specializedPipeline(dev, j.def, j.params, -1, sp, -1, 0, 0, rt == 1, start, lim);
+                okT[rt] = mainT[rt] != nil;
+                for (int p = 0; p < sp; ++p) okT[rt] = okT[rt] && preT[rt][p];
+            }
+            const int use = okT[0] && !skinTierForce ? 0 : (okT[1] ? 1 : -1);
+            if (use >= 0) {
+                for (int p = 0; p < 3; ++p) pre[p] = preT[use][p];
+                mainF = mainT[use];
+                preOk = true;
+            }
+            if (preOk) {
                 const NSUInteger plane = (NSUInteger)j.width * j.height * 4 * sizeof(float);
                 if (j.scratch->skinBytes < plane * sp || !j.scratch->skin) {
                     j.scratch->skin = [dev newBufferWithLength:plane * sp options:MTLResourceStorageModePrivate];
                     j.scratch->skinBytes = j.scratch->skin ? plane * sp : 0;
                 }
                 if (j.scratch->skin) {
+                    // dans l'ordre : le plan 2 lit le plan 1 ecrit juste avant (meme
+                    // tampon, regions disjointes ; les encodeurs s'enchainent)
                     for (int p = 0; p < sp; ++p)
-                        encodeStage(cb, p == 0 ? pre0 : pre1, j.params, j.def->paramsSize, input, inRow, j.scratch->skin,
-                                    j.width * 4, j.width, j.height, j.flipY, nil, plane * p);
+                        encodeStage(cb, pre[p], j.params, j.def->paramsSize, input, inRow, j.scratch->skin,
+                                    j.width * 4, j.width, j.height, j.flipY, p >= 2 ? j.scratch->skin : nil, plane * p);
                     skinAux = j.scratch->skin;
                     pso = mainF;
                 }

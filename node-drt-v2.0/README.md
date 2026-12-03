@@ -40,12 +40,16 @@ project is not affiliated with him. <https://github.com/jedypod/open-display-tra
   Skin section are now the NODE_SKIN qualifier (Skin Select, Softness, Hue,
   Hue Width, Balance, Tilt, Tint Recovery, Chroma and Luma ranges, Show Mask,
   Skin Check with several modes) and its colour engine (Saturation, Luminance,
-  Contrast, R, G, B, Red Balance, in linear light). Skin Line is gone.
+  Contrast, R, G, B, Red Balance, in linear light). Skin Line stays, now
+  weighted by the NODE_SKIN key. Skin Check uses clear solid colours (gold,
+  green, magenta), measured on display light - identical on every output.
+  Skin sliders stay fluid: a generic skin kernel, compiled once per session,
+  renders while a specialised variant compiles.
   **Light** is rebuilt: the zone and the skin weight are read on the colour
   averaged over 1.7 % of the frame height, decided once, computed on a grid
   and interpolated - steady on playback (no moving dark patches), no banding,
   and about 3x faster than a per-pixel version. Skin settings saved with an
-  earlier V2.0 build do not carry over.
+  earlier V2.0 build do not carry over, except Skin Line.
 - **A Reset per sub-section** instead of one per section.
 - **Faster** Metal rendering, with no change to the picture.
 

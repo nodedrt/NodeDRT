@@ -295,7 +295,9 @@ DEFINE_UI_TOOLTIP(trim_mp, "Colour density of the midtones, where skin, foliage 
 DEFINE_UI_PARAMS(trim_mp_pv, 🌿 Mid Purity_Pivot, DCTLUI_SLIDER_FLOAT, 0.0, -2.0, 2.0, 0.001)
 DEFINE_UI_TOOLTIP(trim_mp_pv, "Where Mid Purity acts, in stops above or below 18 percent grey. Aim it: foliage and shadowed skin sit around one to two stops under, lit faces around half a stop under to grey, open sky and bright cloth one to two stops over. At 0 the band is centred on grey and spans three and a half stops either side, which covers the midrange as a whole - move it only when you want one of those things and not the others. Does nothing on its own; it only places Mid Purity.")
 DEFINE_UI_PARAMS(skin_int, 🧑 Skin_Intensity, DCTLUI_SLIDER_FLOAT, 1.0, 0.0, 1.0, 0.001)
-DEFINE_UI_TOOLTIP(skin_int, "Overall amount of the whole Skin section - Skin Saturation, Luminance, Contrast, R G B, Red Balance and the Light zones together. 1 = every setting as dialled, 0 = none of them. Show Mask and Skin Check are not affected.")
+DEFINE_UI_TOOLTIP(skin_int, "Overall amount of the whole Skin section - Skin Line, Skin Saturation, Luminance, Contrast, R G B, Red Balance and the Light zones together. 1 = every setting as dialled, 0 = none of them. Show Mask and Skin Check are not affected.")
+DEFINE_UI_PARAMS(trim_skin, 🧑 Skin_Line, DCTLUI_SLIDER_FLOAT, 0.0, 0.0, 1.0, 0.001)
+DEFINE_UI_TOOLTIP(trim_skin, "Brings skin tones back onto the vectorscope's skin tone line - the line Skin Check reads in Daylight mode, measured by the very same probe. 0 does nothing; 1.00 puts skin on the line; in between it goes part of the way. Only the HUE turns: the distance from white that the scope reads is kept, and the luminance is put back exactly at the end, so a face neither brightens nor darkens. It works on the finished picture, after the look and the toning, so it corrects the drift whatever caused it: the camera, the white balance or the look. WHERE it acts is the skin key of the Mask sub-section (check it with Show Mask); within it, near-neutrals and colours too pure to be skin are left alone, and lips and far-off hues are turned less. Use it first to fix the hue, then Saturation and R G B to finish.")
 // ---- SKIN : NODE_SKIN v11.19 (Samuel Drouin), integre en decembre 2026 -----
 // Couleur : le moteur de NODE_SKIN (saturation soustractive, luminance,
 // contraste, gains R G B en lineaire DWG, Red Balance). Masque : son qualifieur.
@@ -348,7 +350,7 @@ DEFINE_UI_TOOLTIP(skin_piv, "Places the three light zones on the face you are gr
 DEFINE_UI_PARAMS(skin_zones, 🧑 Show_Zones, DCTLUI_CHECK_BOX, 0)
 DEFINE_UI_TOOLTIP(skin_zones, "Matte view of the skin key: GOLD = selected, MAUVE = transition, NAVY = rejected, blended over the picture by Mask Opacity. It always shows the real key - build the selection against it (Skin Select first, then Softness, the hue controls, then the chroma and luma bounds). With Legend on, the reading scale is drawn on the left. Turn it OFF before you render.")
 DEFINE_UI_PARAMS(skin_col_bypass, ↩ Bypass_Skin_Colour, DCTLUI_CHECK_BOX, 0)
-DEFINE_UI_TOOLTIP(skin_col_bypass, "Switches the whole Color sub-section off in one click (Saturation, Luminance, Contrast, R G B, Red Balance), without touching their values - to compare the skin colour with and without.")
+DEFINE_UI_TOOLTIP(skin_col_bypass, "Switches the whole Color sub-section off in one click (Skin Line, Saturation, Luminance, Contrast, R G B, Red Balance), without touching their values - to compare the skin colour with and without.")
 DEFINE_UI_PARAMS(skin_light_bypass, ↩ Bypass_Skin_Light, DCTLUI_CHECK_BOX, 0)
 DEFINE_UI_TOOLTIP(skin_light_bypass, "Switches Highlights, Midtones and Shadows of the skin off in one click, without touching their values - to compare the light on the face with and without.")
 DEFINE_UI_PARAMS(skin_hi, 🧑 Skin_Highlights, DCTLUI_SLIDER_FLOAT, 0.0, -1.0, 1.0, 0.001)
@@ -1898,10 +1900,10 @@ __DEVICE__ float3 draw_check_legend(float3 base, float px, float py, float Wf, f
           cov_rect(ux, uy, 20.0f*s, 72.0f*s, PW - 20.0f*s,
                    72.0f*s + _fmaxf(1.6f*s, 1.0f), aa) * 0.55f);
 
-    // -- Real overlay colours: cc * K_PAINT_LEVEL — see [C9] palette [BD1]
-    float3 col_yellow  = make_float3(0.520f, 0.494f, 0.000f);
-    float3 col_green   = make_float3(0.000f, 0.520f, 0.062f);
-    float3 col_magenta = make_float3(0.520f, 0.000f, 0.520f);
+    // -- Les couleurs de la peinture (V2.0 : palette franche, voir SKIN CHECK)
+    float3 col_yellow  = make_float3(1.000f, 0.780f, 0.120f);
+    float3 col_green   = make_float3(0.160f, 0.900f, 0.420f);
+    float3 col_magenta = make_float3(0.980f, 0.220f, 0.780f);
 
     float swx0 = 20.0f * s, swx1 = swx0 + 26.0f * s;   // pastille : même bande x que la barre en [D.3]
     float rowGap = 120.0f * s;
@@ -2203,8 +2205,111 @@ __DEVICE__ float3 ok_lab_to_rgb(float3 lab, float3x3 from_lms) {
 #define SKL_B2 1.25f
 #define SKL_T 1.5f
 #define SKL_K 4.2f
-// (V2.0 decembre 2026 : Skin Line et les fenetres de l'ancien masque sont
-// remplaces par NODE_SKIN - voir "SKIN : NODE_SKIN" plus bas.)
+// V2.0 (decembre 2026) : les fenetres de l'ancien masque sont remplacees par
+// NODE_SKIN ("SKIN : NODE_SKIN" plus bas). Skin Line reste : sa rotation de
+// teinte est la meme, son POIDS est desormais la cle de NODE_SKIN.
+__DEVICE__ float2 skin_dev(float3 c709) {
+  const float A0 = -0.012061f, B0 = 0.014794f;
+  const float rac = 0.73728f, rbc = 0.67559f;     // cos / sin 42.5 deg
+  const float3 pq = skchk_probe(c709);
+  const float Ln = _fmaxf(pq.z, 1.0e-4f);
+  const float an = pq.x/Ln - A0, bn = pq.y/Ln - B0;
+  const float uc = an*rac + bn*rbc, vc = bn*rac - an*rbc;
+  const float nc = _sqrtf(uc*uc + vc*vc);
+  const float phi = _atan2f(vc, uc);
+  // La porte "c'est de la peau" lit la chroma RAPPORTEE A LA CLARTE (C/L en
+  // Oklab), pas la chroma absolue que lit Skin Check. Absolue, elle monte avec
+  // l'exposition : le long d'une rampe, une meme couleur entrait puis sortait
+  // de la porte en un cinquieme de diaph, et le reglage y cassait le degrade -
+  // mesure a 68 fois la courbure voisine sur Skin Saturation a -1. Rapportee a
+  // la clarte, une peau reste une peau quand elle est plus eclairee.
+  // Mesure sur un visage reel (FX3), rendu par cinq looks : C/L entre 0.09 et
+  // 0.25 (p1 a p99). Une tomate est a 0.29, une robe rouge a 0.33, un neon
+  // rouge a 0.38 : la porte est pleine jusqu'a 0.24 et fermee a 0.34.
+  const float3 klab = ovl_oklab(c709);
+  const float kC = _sqrtf(klab.y*klab.y + klab.z*klab.z);
+  const float cr = kC/_fmaxf(klab.x, 1.0e-4f);
+  float w = smootherstep(0.015f, 0.05f, cr)*(1.0f - smootherstep(0.24f, 0.34f, cr));
+  w *= smootherstep(0.004f, 0.020f, fmaxf3(c709));
+  // Fenetre de teinte ASYMETRIQUE, mesuree sur une image reelle (FX3) :
+  //   peau : -23 a +1 degre (p5 a p95), mediane -9 a -15 selon le look ;
+  //   feuillage d'automne : mediane +37, quart inferieur +25 ;
+  //   levres : vers -28.
+  // Cote magenta : pleine jusqu'a -15, nulle a -45 - une levre n'est corrigee
+  // qu'a moitie (a pleine force jusqu'a 30 degres, elle virait a l'orange).
+  // Cote jaune/vert : pleine jusqu'a +12, nulle a +30 - une peau olive ou
+  // verdie revient, une feuille jaune reste une feuille. Un vert franc, un
+  // bleu, un violet n'entrent jamais dans la fenetre.
+  w *= phi >= 0.0f ? 1.0f - smootherstep(0.2094f, 0.5236f, phi)
+                   : 1.0f - smootherstep(0.2618f, 0.7854f, -phi);
+  return make_float2(phi, w);
+}
+
+__DEVICE__ float3 skin_line(float3 rgb, int p3, float k, float wsp) {
+  const float3x3 to_lms = p3 ? ok_p3_to_lms : ok_rec709_to_lms;
+  const float3x3 from_lms = p3 ? ok_lms_to_p3 : ok_lms_to_rec709;
+  const float3 c709 = p3 ? vdot(matrix_p3_to_rec709_d65, rgb) : rgb;
+  const float2 d0 = skin_dev(c709);
+  // Le poids est la cle de peau (wsp) - V2.0 : la cle de NODE_SKIN, lue dans
+  // la scene, adoucie dans l'espace - et non d0.y, lu pixel par pixel : la
+  // rotation reste mesuree et visee exactement comme avant.
+  // Porte de chroma de l'image rendue, douce : un quasi-neutre n'a pas de
+  // teinte fiable et ne tourne pas ; une couleur franche non plus.
+  const float3 sl_lab = ovl_oklab(c709);
+  const float sl_cr = _sqrtf(sl_lab.y*sl_lab.y + sl_lab.z*sl_lab.z)/_fmaxf(sl_lab.x, 1.0e-4f);
+  const float sl_g = smootherstep(0.015f, 0.05f, sl_cr)*(1.0f - smootherstep(0.24f, 0.34f, sl_cr))
+                   * smootherstep(0.004f, 0.020f, fmaxf3(c709));
+  // V2.0b : le masque compte "plus franchement" - une peau que le masque voit
+  // a moitie (dominante verte, bord du visage) recoit 75 pour cent de la
+  // correction au lieu de 50 ; a 0 il reste 0, a 1 il reste 1, sans saut.
+  const float wm = _clampf(wsp, 0.0f, 1.0f);
+  const float kw = k*(1.0f - (1.0f - wm)*(1.0f - wm))*sl_g;
+  if (kw <= 0.0f) return rgb;
+  // Luminance d'affichage, dans les primaires de la sortie.
+  const float3 yw = p3 ? make_float3(0.228974640369f, 0.691738605499f, 0.079286918044f)
+                       : make_float3(0.212639078498f, 0.715168714523f, 0.072192311287f);
+  const float Y0 = yw.x*rgb.x + yw.y*rgb.y + yw.z*rgb.z;
+  // L'angle vise sur la ligne de la sonde ; la rotation se fait en Oklab, ou
+  // elle est inversible exactement. Les deux plans ne sont pas identiques, donc
+  // plusieurs pas : chacun remesure l'ecart avec la sonde et tourne de ce qui
+  // manque. Trois pas. Mesure sur 400 000 couleurs tirees au hasard, dont 62 000
+  // reconnues comme peau : ecart a l'angle vise 0.03 degre en moyenne, 1.6 au
+  // pire (deux pas : 0.14 et 3.5). Luminance tenue a 3e-5, l'arrondi du float.
+  // AUDIT 26 octobre 2026 : la rotation suit l'ecart pres de la ligne et
+  // plafonne en douceur a 25 degres (sigmoide algebrique, pente entre 0 et 1).
+  // La teinte de sortie a donc une pente 1 - kw*g' >= 1 - k >= 0 : elle ne
+  // peut jamais se replier, et aucune couleur lointaine - levre, rouge
+  // franc - n'est tournee de plus de 25 degres fois le reglage. Pres de la
+  // ligne (moins de 10 degres) l'ecart a la forme d'avant est sous 7 pour cent.
+  // Profil de rotation en CLOCHE gaussienne de l'ecart : r = kw.phi.b(phi),
+  // b = exp(-phi^2 / 2 sigma^2), sigma 22 degres cote magenta, 15 cote jaune
+  // - la forme de l'ancienne fenetre (levre corrigee a moitie, couleur
+  // lointaine intacte) sans son bord raide. Garanti : la teinte de sortie a
+  // une pente 1 - kw.b.(1 - phi^2/sigma^2), entre 1 - kw et 1 + 0.45 kw,
+  // donc toujours croissante pour kw <= 1 - aucun repli, aucun coude.
+  // V2.0 : a 1, la peau arrive EXACTEMENT sur la ligne jusqu'a ~17 deg (cote
+  // vert) / ~13 deg (cote magenta), puis la correction s'eteint en douceur
+  // (sortie toujours croissante avec l'ecart : aucune teinte ne s'inverse).
+  // Avant : une cloche - 81 pour cent de correction a 10 deg, 61 a 15-22 deg.
+  // V2.0b : plage elargie des deux cotes - correction pleine jusqu'a ~25 deg,
+  // extinction douce jusqu'a ~50 deg (les dominantes vertes reelles sont la).
+  // C'est le masque peau qui decide OU agir ; cette fenetre ne fait que doser.
+  const float sl_l0 = 0.44f, sl_l1 = 0.87f;
+  const float sl_b = 1.0f - smootherstep(sl_l0, sl_l1, _fabs(d0.x));
+  const float target = d0.x - kw*d0.x*sl_b;
+  float3 c = rgb;
+  for (int it = 0; it < 3; ++it) {
+    const float cur = it == 0 ? d0.x : skin_dev(p3 ? vdot(matrix_p3_to_rec709_d65, c) : c).x;
+    const float dh = target - cur;
+    const float3 lab = ok_rgb_to_lab(c, to_lms);
+    const float cs = _cosf(dh), sn = _sinf(dh);
+    c = ok_lab_to_rgb(make_float3(lab.x, lab.y*cs - lab.z*sn, lab.y*sn + lab.z*cs), from_lms);
+  }
+  // Photometrie : la luminance revient EXACTEMENT a sa valeur d'origine.
+  const float Y1 = yw.x*c.x + yw.y*c.y + yw.z*c.z;
+  if (Y1 > 1.0e-9f) c = c*(Y0/Y1);
+  return c;
+}
 
 // =============================================================================
 //  TONESCALE INTENSITY - la courbe A, calculee en entier (9 octobre 2026)
@@ -2779,6 +2884,19 @@ __DEVICE__ float3 skn_survey(__TEXTURE__ tR, __TEXTURE__ tG, __TEXTURE__ tB, int
     float g_s = _clampf(1.0f + conf * (sq.z / (sm2 * chromN_s) - 1.0f), 0.82f, 1.22f);
     return make_float3(_powf(g_l, ckE), _powf(g_m, ckE), _powf(g_s, ckE));
 }
+
+// Check_Mode : la part de la dominante qui est escomptee.
+__DEVICE__ float skn_ckE(int ckm) {
+    return (ckm == 1) ? 0.85f : (ckm == 2) ? 0.55f : (ckm == 3) ? 0.45f : 1.00f;
+}
+// Le releve du plan : lu dans le pre-calcul GPU (plan 0, pixels 0..2 de la
+// ligne 0), sinon calcule sur place - meme resultat.
+#ifdef NODEONE_SKIN_FEAT
+#define SKN_SURVEY(tR, tG, tB, W, H, tf, tdw, ckm) make_float3(nodeone_skin_feat(tR, 0, 0, 0).z, \
+        nodeone_skin_feat(tR, 1, 0, 0).z, nodeone_skin_feat(tR, 2, 0, 0).z)
+#else
+#define SKN_SURVEY(tR, tG, tB, W, H, tf, tdw, ckm) skn_survey(tR, tG, tB, W, H, tf, tdw, skn_ckE(ckm))
+#endif
 
 // La sonde du Skin Check (skchk_probe : Rec.709 d'affichage -> AP1 -> LMS^(1/3))
 // avec les gains de Check_Mode divises dans le LMS, comme NODE_SKIN le fait.
@@ -4261,7 +4379,8 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, __TEXTU
                        (!tone_curve_bypass && tonescale_preset != 0) ||
                        (!col_bypass && (col_chroma != 1.0f || col_ptw != 1.0f)) ||
                        (!trim_hl_bypass && (trim_hp != 0.0f || trim_hd != 0.0f || trim_hs != 0.0f || trim_br != 0.0f || trim_sh != 0.0f)) ||
-                       (!trim_con_bypass && (trim_blift > 0.0f || trim_wroll > 0.0f));
+                       (!trim_con_bypass && (trim_blift > 0.0f || trim_wroll > 0.0f)) ||
+                       (!(skin_col_bypass || skin_bypass) && (trim_skin*skin_int) > 0.0f);
 #ifdef NODEONE_OFF_STAGE
   // GPU en etages (le plugin a fait le meme choix que ci-dessous) : le nombre de
   // passes et la passe de ce noyau sont des constantes, le reste se replie.
@@ -4284,7 +4403,9 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, __TEXTU
   const int skn_col = !skin_col_bypass && skn_I > 0.0f &&
                       (skn_sat != 0.0f || skn_lum != 0.0f || skn_con != 0.0f || skn_r != 0.0f || skn_g != 0.0f || skn_b != 0.0f || skn_rbal > 0.0f);
   const int skn_lig = !skin_light_bypass && skn_I > 0.0f && (skin_hi != 0.0f || skin_mid != 0.0f || skin_sh != 0.0f);
-  const int skn_need = skn_col || skn_lig || skin_zones == 1 || skin_check == 1;
+  // Skin Line : sa rotation de teinte, ponderee par la cle de NODE_SKIN
+  const int skn_line = !skin_col_bypass && skn_I > 0.0f && trim_skin > 0.0f;
+  const int skn_need = skn_col || skn_line || skn_lig || skin_zones == 1 || skin_check == 1;
   float skn_m = 0.0f, skn_zx = 0.0f, skn_wl = 0.0f;
   int skn_have = 0;
   float3x3 skn_tdw = identity();
@@ -4940,9 +5061,20 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, __TEXTU
     }
     if (NODEONE_SKIN_PREPASS == 1)
       return skn_tapc(make_float3(_tex2D(p_TexR, p_X, p_Y), _tex2D(p_TexG, p_X, p_Y), _tex2D(p_TexB, p_X, p_Y)), in_oetf, skn_tdw);
-    return skn_tap(make_float3(_tex2D(p_TexR, p_X, p_Y), _tex2D(p_TexG, p_X, p_Y), _tex2D(p_TexB, p_X, p_Y)),
-                     in_oetf, skn_tdw, skq_hue, skq_tlt, skq_hwP, skq_hwN, skq_cLo, skq_cHi, skq_cwLo, skq_cwHi,
-                     skq_lLo, skq_lHi, skq_lwLo, skq_lwHi, skq_dsc, skq_sfw, skq_rec);
+    {
+      float3 skq_t = skn_tap(make_float3(_tex2D(p_TexR, p_X, p_Y), _tex2D(p_TexG, p_X, p_Y), _tex2D(p_TexB, p_X, p_Y)),
+                       in_oetf, skn_tdw, skq_hue, skq_tlt, skq_hwP, skq_hwN, skq_cLo, skq_cHi, skq_cwLo, skq_cwHi,
+                       skq_lLo, skq_lHi, skq_lwLo, skq_lwHi, skq_dsc, skq_sfw, skq_rec);
+      // Check_Mode : le releve de la dominante du plan (skn_survey) ne depend
+      // que de l'image - calcule ICI une seule fois, par les pixels (0..2, 0)
+      // du plan 0 (sa composante .z, libre), au lieu d'une fois par pixel :
+      // Skin Check hors Daylight passait de 37 a 73 ms par image en UHD.
+      if (p_Y == 0 && p_X < 3 && skin_check == 1 && (int)skn_ckm >= 1) {
+        const float3 skq_g = skn_survey(p_TexR, p_TexG, p_TexB, p_Width, p_Height, in_oetf, skn_tdw, skn_ckE((int)skn_ckm));
+        skq_t.z = p_X == 0 ? skq_g.x : (p_X == 1 ? skq_g.y : skq_g.z);
+      }
+      return skq_t;
+    }
 #endif
     const float3 skq_k = skn_key(p_TexR, p_TexG, p_TexB, p_X, p_Y, p_Width, p_Height, in_oetf, skn_tdw, skq_sft,
                                  skq_hue, skq_tlt, skq_hwP, skq_hwN, skq_cLo, skq_cHi, skq_cwLo, skq_cwHi,
@@ -5086,6 +5218,12 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, __TEXTU
     if (lk_pass == off_nT + 1) rgb = off_x1;     // raffinement : la scene corrigee
   }
   if (drt_off && !off_full) {
+    // --- 0. Skin Line : en P3 comme en On, le gris de scene pose au gris
+    //        d'affichage (meme echelle), meme cle de peau ---
+    if (skn_have && skn_line && skn_m > 0.0f) {
+      const float sk_k = 0.111f/0.18f;
+      rgb = skin_line(rgb*sk_k, 1, trim_skin*skn_I, skn_m)/sk_k;
+    }
     // Le reste travaille en DaVinci Wide Gamut lineaire : l'espace de la
     // timeline, ou toute couleur de camera est valide (le P3 ne l'est pas
     // pour un neon ou un ciel tres sature, et un gain par canal y casse).
@@ -5871,8 +6009,26 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, __TEXTU
     rgb = make_float3(rgb.x + tb_a, rgb.y + tb_a, rgb.z + tb_a);
   }
 
+  /*----------- TRIM : Skin Line -----------------
+    En display-lineaire, sur l'image finie et AVANT le clamp : c'est la que
+    Skin Check la mesure, donc la que la ligne veut dire quelque chose. Apres
+    le look et le virage - le reglage corrige ce qui sort vraiment, quelle que
+    soit la cause de la derive. Pondere par la cle de NODE_SKIN. A zero le bloc
+    est saute : identite au bit pres.
+  -------------------------------------------*/
+  if (!off_ref && skn_have && skn_line && skn_m > 0.0f) {
+    const float sk_pk = ts_y1*ts_dsc;   // ramene au pic : meme comportement en SDR et en HDR
+    const int sk_p3 = display_gamut >= 1;
+    rgb = skin_line(rgb/sk_pk, sk_p3, trim_skin*skn_I, skn_m)*sk_pk;
+  }
+
   // Clamp
   if (drt_clamp) rgb = clampf3(rgb, 0.0f, 1.0f);
+
+  // Skin Check mesure la LUMIERE affichee, lue ici avant l'encodage : en
+  // Rec.709 (la sonde est en Rec.709) et 1 = blanc SDR 100 nits, quelle que
+  // soit la sortie - Rec.709, sRGB, Display P3, Rec.2020, PQ ou HLG.
+  const float3 ck_lin = display_gamut >= 1 ? vdot(matrix_p3_to_rec709_d65, rgb/ts_dsc) : rgb/ts_dsc;
 
   // Rec.2020 (P3 Limited)
   if (display_gamut==2) {
@@ -6041,7 +6197,7 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, __TEXTU
   // SHOW MASK (NODE_SKIN [C9]) : la rampe navy -> mauve -> or de la cle, melee a
   // l'image par Mask Opacity (une demi-opacite a 1.000, comme NODE_SKIN), avec
   // sa colonne graduee a gauche quand Legend est coche. Skin Check a priorite.
-  if (skin_zones == 1 && skin_check != 1) {
+  if (skn_need && skin_zones == 1 && skin_check != 1) {
     float3 mte = spowf3(skn_matte_ramp(skn_m), 2.4f);   // couleurs en code SDR -> lumiere
     if ((eotf > 0) && (eotf < 4)) mte = spowf3(mte, 1.0f/eotf_p);
     else if (eotf == 4) mte = eotf_pq(mte*0.02f, 1);   // ~200 nits au blanc
@@ -6052,9 +6208,9 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, __TEXTU
   }
 
   // ---- SKIN CHECK -----------------------------------------------------------
-  if (skin_check == 1) {
-    // Retour en lumiere : une teinte ne veut rien dire sur du code.
-    float3 sl = make_float3(spowf(rgb.x, eotf_p), spowf(rgb.y, eotf_p), spowf(rgb.z, eotf_p));
+  if (skn_need && skin_check == 1) {
+    // La lumiere affichee (Rec.709, 1 = blanc SDR), lue avant l'encodage.
+    float3 sl = ck_lin;
 
     // Le blanc de la sonde, retire exactement comme dans NODE_SKIN.
     const float A0 = -0.012061f, B0 = 0.014794f;
@@ -6066,10 +6222,7 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, __TEXTU
     // est en partie ou entierement escomptee.
     const int ckm = (int)skn_ckm;
     float3 ck_g = make_float3(1.0f, 1.0f, 1.0f);
-    if (ckm >= 1) {
-      const float ckE = (ckm == 1) ? 0.85f : (ckm == 2) ? 0.55f : (ckm == 3) ? 0.45f : 1.00f;
-      ck_g = skn_survey(p_TexR, p_TexG, p_TexB, p_Width, p_Height, in_oetf, skn_tdw, ckE);
-    }
+    if (ckm >= 1) ck_g = SKN_SURVEY(p_TexR, p_TexG, p_TexB, p_Width, p_Height, in_oetf, skn_tdw, ckm);
     float3 pq  = skn_probe709_g(sl, ck_g);
     float  Lnc = _fmaxf(pq.z, 1.0e-4f);
     float  anc = pq.x / Lnc - A0;
@@ -6092,12 +6245,27 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, __TEXTU
     float wGc  = stepv * sgnc;
     float wMc  = stepv * (1.0f - sgnc);
     float wYc  = 1.0f - stepv;
-    float ccx = wYc*1.000f + wGc*0.000f + wMc*1.000f;
-    float ccy = wYc*0.950f + wGc*1.000f + wMc*0.000f;
-    float ccz = wYc*0.000f + wGc*0.120f + wMc*1.000f;
+    // V2.0 (decembre 2026) : une palette franche, en couleurs PLEINES - la
+    // peinture ne depend ni de l'exposition ni des couleurs du pixel : la
+    // meme teinte veut dire la meme chose partout, sur toute sortie.
+    //   OR      sur la cible      VERT emeraude  trop vert
+    //   MAGENTA trop magenta      entre deux : le melange, sans saut
+    const float3 ck_pc = make_float3(1.000f, 0.780f, 0.120f)*wYc + make_float3(0.160f, 0.900f, 0.420f)*wGc
+                       + make_float3(0.980f, 0.220f, 0.780f)*wMc;   // code SDR Rec.709
+    // la meme couleur vue sur chaque sortie : en lumiere Rec.709, dans les
+    // primaires de la sortie, a 100 nits au blanc en SDR et 200 en HDR (comme
+    // Show Mask), puis encodee comme l'image
+    float3 ck_pl = spowf3(ck_pc, 2.4f);
+    if (display_gamut >= 1) ck_pl = vdot(mat3_inv(matrix_p3_to_rec709_d65), ck_pl);
+    if (display_gamut == 2) ck_pl = vdot(matrix_p3_to_rec2020, ck_pl);
+    float3 ck_paint = ck_pl;
+    if ((eotf > 0) && (eotf < 4)) ck_paint = spowf3(ck_pl, 1.0f/eotf_p);
+    else if (eotf == 4) ck_paint = eotf_pq(ck_pl*0.02f, 1);
+    else if (eotf == 5) ck_paint = eotf_hlg(ck_pl*0.2f, 1);
 
-    float Vc = _fmaxf(rgb.x, _fmaxf(rgb.y, rgb.z));
-    const float K_PAINT_LEVEL = 0.52f;
+    // porte du noir lue sur la lumiere (code SDR equivalent) : la meme sur
+    // toute sortie
+    float Vc = spowf(_fmaxf(sl.x, _fmaxf(sl.y, sl.z)), 1.0f/2.4f);
 
     // La porte de NODE_SKIN [AN1] : ne peint que la ou la CLE de peau trouve de
     // la peau (0.15..0.45), sur assez de lumiere, et la confiance de teinte
@@ -6106,9 +6274,12 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, __TEXTU
     pwc = pwc * smootherstep(0.004f, 0.020f, Vc);
     pwc = pwc * ccon;
 
-    rgb.x = rgb.x + pwc*(ccx*K_PAINT_LEVEL - rgb.x);
-    rgb.y = rgb.y + pwc*(ccy*K_PAINT_LEVEL - rgb.y);
-    rgb.z = rgb.z + pwc*(ccz*K_PAINT_LEVEL - rgb.z);
+    // PEINTURE PLEINE : des que la mesure est fiable a moitie, la couleur est
+    // posee a 100 pour cent - l'image du dessous ne transparait pas, donc ni
+    // l'exposition, ni le contraste, ni la saturation, ni un noeud place
+    // avant ne changent l'aspect de la peinture. Seul un bord fin reste doux.
+    const float ck_a = smootherstep(0.0f, 0.5f, pwc);
+    rgb = rgb + (ck_paint - rgb)*ck_a;
 
     if (legend == 1)
       rgb = draw_check_legend(rgb, (float)p_X, (float)p_Y, res.x, res.y);

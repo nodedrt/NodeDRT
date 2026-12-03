@@ -44,8 +44,11 @@ affiliated with him. <https://github.com/jedypod/open-display-transform>
 - **Input**: 16 camera gamuts and 10 log curves; DaVinci Wide Gamut /
   Intermediate by default. The output is log in the same space.
 - **White**, **Color**, **Density**, **Trims** (with Curve View), **Skin**
-  (qualifier-style matte with Show Mask, Skin Line, skin R G B in linear light,
-  Skin Saturation, face lighting by zone, Skin Intensity, Bypass) and **Grain**.
+  - NODE_SKIN since December 2026: qualifier-style matte with Show Mask and
+  Skin Check, Skin Line, skin Saturation, Luminance, Contrast, R G B and Red
+  Balance in linear light, face lighting by zone read on the local skin colour
+  (steady on playback), Skin Intensity, Bypass; sliders stay fluid while
+  dragged) and **Grain**.
 - Every sub-section has its own Reset.
 
 Metal on Apple Silicon and Intel (universal binary). macOS 11+, DaVinci

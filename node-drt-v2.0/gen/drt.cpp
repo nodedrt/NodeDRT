@@ -78,6 +78,7 @@ struct DctlParams {
     float trim_mp;
     float trim_mp_pv;
     float skin_int;
+    float trim_skin;
     float skn_sat;
     float skn_lum;
     float skn_con;
@@ -356,6 +357,11 @@ struct DctlParams {
 #else
 #define NODEONE_PV_skin_int (P_.skin_int)
 #endif
+#ifdef NODEONE_SPEC_trim_skin
+#define NODEONE_PV_trim_skin (NODEONE_SPEC_trim_skin)
+#else
+#define NODEONE_PV_trim_skin (P_.trim_skin)
+#endif
 #ifdef NODEONE_SPEC_skn_sat
 #define NODEONE_PV_skn_sat (NODEONE_SPEC_skn_sat)
 #else
@@ -543,6 +549,8 @@ struct DctlParams {
 #endif
 
 #line 1 "NODE_DRT.dctl"
+
+
 
 
 
@@ -2444,9 +2452,9 @@ __DEVICE__ float3 draw_check_legend(float3 base, float px, float py, float Wf, f
                    72.0f*s + _fmaxf(1.6f*s, 1.0f), aa) * 0.55f);
 
     
-    float3 col_yellow  = make_float3(0.520f, 0.494f, 0.000f);
-    float3 col_green   = make_float3(0.000f, 0.520f, 0.062f);
-    float3 col_magenta = make_float3(0.520f, 0.000f, 0.520f);
+    float3 col_yellow  = make_float3(1.000f, 0.780f, 0.120f);
+    float3 col_green   = make_float3(0.160f, 0.900f, 0.420f);
+    float3 col_magenta = make_float3(0.980f, 0.220f, 0.780f);
 
     float swx0 = 20.0f * s, swx1 = swx0 + 26.0f * s;   
     float rowGap = 120.0f * s;
@@ -2750,6 +2758,109 @@ __DEVICE__ float3 ok_lab_to_rgb(float3 lab, dctl_float3x3 from_lms) {
 #define SKL_K 4.2f
 
 
+
+__DEVICE__ float2 skin_dev(float3 c709) {
+  const float A0 = -0.012061f, B0 = 0.014794f;
+  const float rac = 0.73728f, rbc = 0.67559f;     
+  const float3 pq = skchk_probe(c709);
+  const float Ln = _fmaxf(pq.z, 1.0e-4f);
+  const float an = pq.x/Ln - A0, bn = pq.y/Ln - B0;
+  const float uc = an*rac + bn*rbc, vc = bn*rac - an*rbc;
+  const float nc = _sqrtf(uc*uc + vc*vc);
+  const float phi = _atan2f(vc, uc);
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  const float3 klab = ovl_oklab(c709);
+  const float kC = _sqrtf(klab.y*klab.y + klab.z*klab.z);
+  const float cr = kC/_fmaxf(klab.x, 1.0e-4f);
+  float w = smootherstep(0.015f, 0.05f, cr)*(1.0f - smootherstep(0.24f, 0.34f, cr));
+  w *= smootherstep(0.004f, 0.020f, fmaxf3(c709));
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  w *= phi >= 0.0f ? 1.0f - smootherstep(0.2094f, 0.5236f, phi)
+                   : 1.0f - smootherstep(0.2618f, 0.7854f, -phi);
+  return make_float2(phi, w);
+}
+
+__DEVICE__ float3 skin_line(float3 rgb, int p3, float k, float wsp) {
+  const dctl_float3x3 to_lms = p3 ? ok_p3_to_lms : ok_rec709_to_lms;
+  const dctl_float3x3 from_lms = p3 ? ok_lms_to_p3 : ok_lms_to_rec709;
+  const float3 c709 = p3 ? vdot(matrix_p3_to_rec709_d65, rgb) : rgb;
+  const float2 d0 = skin_dev(c709);
+  
+  
+  
+  
+  
+  const float3 sl_lab = ovl_oklab(c709);
+  const float sl_cr = _sqrtf(sl_lab.y*sl_lab.y + sl_lab.z*sl_lab.z)/_fmaxf(sl_lab.x, 1.0e-4f);
+  const float sl_g = smootherstep(0.015f, 0.05f, sl_cr)*(1.0f - smootherstep(0.24f, 0.34f, sl_cr))
+                   * smootherstep(0.004f, 0.020f, fmaxf3(c709));
+  
+  
+  
+  const float wm = _clampf(wsp, 0.0f, 1.0f);
+  const float kw = k*(1.0f - (1.0f - wm)*(1.0f - wm))*sl_g;
+  if (kw <= 0.0f) return rgb;
+  
+  const float3 yw = p3 ? make_float3(0.228974640369f, 0.691738605499f, 0.079286918044f)
+                       : make_float3(0.212639078498f, 0.715168714523f, 0.072192311287f);
+  const float Y0 = yw.x*rgb.x + yw.y*rgb.y + yw.z*rgb.z;
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  const float sl_l0 = 0.44f, sl_l1 = 0.87f;
+  const float sl_b = 1.0f - smootherstep(sl_l0, sl_l1, _fabs(d0.x));
+  const float target = d0.x - kw*d0.x*sl_b;
+  float3 c = rgb;
+  for (int it = 0; it < 3; ++it) {
+    const float cur = it == 0 ? d0.x : skin_dev(p3 ? vdot(matrix_p3_to_rec709_d65, c) : c).x;
+    const float dh = target - cur;
+    const float3 lab = ok_rgb_to_lab(c, to_lms);
+    const float cs = _cosf(dh), sn = _sinf(dh);
+    c = ok_lab_to_rgb(make_float3(lab.x, lab.y*cs - lab.z*sn, lab.y*sn + lab.z*cs), from_lms);
+  }
+  
+  const float Y1 = yw.x*c.x + yw.y*c.y + yw.z*c.z;
+  if (Y1 > 1.0e-9f) c = c*(Y0/Y1);
+  return c;
+}
 
 
 
@@ -3324,6 +3435,19 @@ __DEVICE__ float3 skn_survey(__TEXTURE__ tR, __TEXTURE__ tG, __TEXTURE__ tB, int
     float g_s = _clampf(1.0f + conf * (sq.z / (sm2 * chromN_s) - 1.0f), 0.82f, 1.22f);
     return make_float3(_powf(g_l, ckE), _powf(g_m, ckE), _powf(g_s, ckE));
 }
+
+
+__DEVICE__ float skn_ckE(int ckm) {
+    return (ckm == 1) ? 0.85f : (ckm == 2) ? 0.55f : (ckm == 3) ? 0.45f : 1.00f;
+}
+
+
+#ifdef NODEONE_SKIN_FEAT
+#define SKN_SURVEY(tR, tG, tB, W, H, tf, tdw, ckm) make_float3(nodeone_skin_feat(tR, 0, 0, 0).z, \
+        nodeone_skin_feat(tR, 1, 0, 0).z, nodeone_skin_feat(tR, 2, 0, 0).z)
+#else
+#define SKN_SURVEY(tR, tG, tB, W, H, tf, tdw, ckm) skn_survey(tR, tG, tB, W, H, tf, tdw, skn_ckE(ckm))
+#endif
 
 
 
@@ -4760,7 +4884,7 @@ __DEVICE__ float off_liftroll(float n, float bl, float blpv, float wr, float wrp
   return out;
 }
 
-__DEVICE__ float3 dctl_transform(__PARAMSREF__ DctlParams& P_, int p_Width, int p_Height, int p_X, int p_Y, __TEXTURE__ p_TexR, __TEXTURE__ p_TexG, __TEXTURE__ p_TexB) {int in_gamut = NODEONE_PV_in_gamut; int in_oetf = NODEONE_PV_in_oetf; int drt_mode = NODEONE_PV_drt_mode; float tn_Lp = NODEONE_PV_tn_Lp; float tn_gb = NODEONE_PV_tn_gb; float pt_hdr = NODEONE_PV_pt_hdr; int out_clamp = NODEONE_PV_out_clamp; int crv_enable = NODEONE_PV_crv_enable; float crv_size = NODEONE_PV_crv_size; int fc_overlay = NODEONE_PV_fc_overlay; int skin_check = NODEONE_PV_skin_check; int legend = NODEONE_PV_legend; int look_preset = NODEONE_PV_look_preset; int look_bypass = NODEONE_PV_look_bypass; int print_tone_sel = NODEONE_PV_print_tone_sel; int tone_bypass = NODEONE_PV_tone_bypass; int wb_preset = NODEONE_PV_wb_preset; float wb_kelvin = NODEONE_PV_wb_kelvin; float wb_temp = NODEONE_PV_wb_temp; float wb_tint = NODEONE_PV_wb_tint; int wb_bypass = NODEONE_PV_wb_bypass; int cw_bypass = NODEONE_PV_cw_bypass; int _cwp = NODEONE_PV__cwp; float _cwp_rng = NODEONE_PV__cwp_rng; float col_weight = NODEONE_PV_col_weight; float col_dens = NODEONE_PV_col_dens; int col_bypass = NODEONE_PV_col_bypass; float col_chroma = NODEONE_PV_col_chroma; float col_ptw = NODEONE_PV_col_ptw; float col_onset = NODEONE_PV_col_onset; int trim_con_bypass = NODEONE_PV_trim_con_bypass; int trim_hl_bypass = NODEONE_PV_trim_hl_bypass; int trim_mid_bypass = NODEONE_PV_trim_mid_bypass; float trim_con = NODEONE_PV_trim_con; float trim_piv = NODEONE_PV_trim_piv; float trim_ovl = NODEONE_PV_trim_ovl; float trim_blift = NODEONE_PV_trim_blift; float trim_wroll = NODEONE_PV_trim_wroll; float trim_blift_pv = NODEONE_PV_trim_blift_pv; float trim_wroll_pv = NODEONE_PV_trim_wroll_pv; float trim_sh = NODEONE_PV_trim_sh; float trim_hp = NODEONE_PV_trim_hp; float trim_hd = NODEONE_PV_trim_hd; float trim_br = NODEONE_PV_trim_br; float trim_hs = NODEONE_PV_trim_hs; float trim_mp = NODEONE_PV_trim_mp; float trim_mp_pv = NODEONE_PV_trim_mp_pv; float skin_int = NODEONE_PV_skin_int; float skn_sat = NODEONE_PV_skn_sat; float skn_lum = NODEONE_PV_skn_lum; float skn_con = NODEONE_PV_skn_con; float skn_r = NODEONE_PV_skn_r; float skn_g = NODEONE_PV_skn_g; float skn_b = NODEONE_PV_skn_b; float skn_rbal = NODEONE_PV_skn_rbal; float skn_sel = NODEONE_PV_skn_sel; float skn_soft = NODEONE_PV_skn_soft; float skn_hue = NODEONE_PV_skn_hue; float skn_wide = NODEONE_PV_skn_wide; float skn_bal = NODEONE_PV_skn_bal; float skn_tilt = NODEONE_PV_skn_tilt; float skn_rec = NODEONE_PV_skn_rec; float skn_clo = NODEONE_PV_skn_clo; float skn_chi = NODEONE_PV_skn_chi; float skn_llo = NODEONE_PV_skn_llo; float skn_lhi = NODEONE_PV_skn_lhi; float skn_mop = NODEONE_PV_skn_mop; int skn_ckm = NODEONE_PV_skn_ckm; float skn_zsoft = NODEONE_PV_skn_zsoft; int skin_bypass = NODEONE_PV_skin_bypass; float skin_piv = NODEONE_PV_skin_piv; int skin_zones = NODEONE_PV_skin_zones; int skin_col_bypass = NODEONE_PV_skin_col_bypass; int skin_light_bypass = NODEONE_PV_skin_light_bypass; float skin_hi = NODEONE_PV_skin_hi; float skin_mid = NODEONE_PV_skin_mid; float skin_sh = NODEONE_PV_skin_sh; int tone_curve_bypass = NODEONE_PV_tone_curve_bypass; int tonescale_preset = NODEONE_PV_tonescale_preset; float ts_intensity = NODEONE_PV_ts_intensity; int credits = NODEONE_PV_credits; int trial_mark = NODEONE_PV_trial_mark; int display_encoding_preset = NODEONE_PV_display_encoding_preset; float look_intensity = NODEONE_PV_look_intensity; float tone_intensity = NODEONE_PV_tone_intensity; (void)0;
+__DEVICE__ float3 dctl_transform(__PARAMSREF__ DctlParams& P_, int p_Width, int p_Height, int p_X, int p_Y, __TEXTURE__ p_TexR, __TEXTURE__ p_TexG, __TEXTURE__ p_TexB) {int in_gamut = NODEONE_PV_in_gamut; int in_oetf = NODEONE_PV_in_oetf; int drt_mode = NODEONE_PV_drt_mode; float tn_Lp = NODEONE_PV_tn_Lp; float tn_gb = NODEONE_PV_tn_gb; float pt_hdr = NODEONE_PV_pt_hdr; int out_clamp = NODEONE_PV_out_clamp; int crv_enable = NODEONE_PV_crv_enable; float crv_size = NODEONE_PV_crv_size; int fc_overlay = NODEONE_PV_fc_overlay; int skin_check = NODEONE_PV_skin_check; int legend = NODEONE_PV_legend; int look_preset = NODEONE_PV_look_preset; int look_bypass = NODEONE_PV_look_bypass; int print_tone_sel = NODEONE_PV_print_tone_sel; int tone_bypass = NODEONE_PV_tone_bypass; int wb_preset = NODEONE_PV_wb_preset; float wb_kelvin = NODEONE_PV_wb_kelvin; float wb_temp = NODEONE_PV_wb_temp; float wb_tint = NODEONE_PV_wb_tint; int wb_bypass = NODEONE_PV_wb_bypass; int cw_bypass = NODEONE_PV_cw_bypass; int _cwp = NODEONE_PV__cwp; float _cwp_rng = NODEONE_PV__cwp_rng; float col_weight = NODEONE_PV_col_weight; float col_dens = NODEONE_PV_col_dens; int col_bypass = NODEONE_PV_col_bypass; float col_chroma = NODEONE_PV_col_chroma; float col_ptw = NODEONE_PV_col_ptw; float col_onset = NODEONE_PV_col_onset; int trim_con_bypass = NODEONE_PV_trim_con_bypass; int trim_hl_bypass = NODEONE_PV_trim_hl_bypass; int trim_mid_bypass = NODEONE_PV_trim_mid_bypass; float trim_con = NODEONE_PV_trim_con; float trim_piv = NODEONE_PV_trim_piv; float trim_ovl = NODEONE_PV_trim_ovl; float trim_blift = NODEONE_PV_trim_blift; float trim_wroll = NODEONE_PV_trim_wroll; float trim_blift_pv = NODEONE_PV_trim_blift_pv; float trim_wroll_pv = NODEONE_PV_trim_wroll_pv; float trim_sh = NODEONE_PV_trim_sh; float trim_hp = NODEONE_PV_trim_hp; float trim_hd = NODEONE_PV_trim_hd; float trim_br = NODEONE_PV_trim_br; float trim_hs = NODEONE_PV_trim_hs; float trim_mp = NODEONE_PV_trim_mp; float trim_mp_pv = NODEONE_PV_trim_mp_pv; float skin_int = NODEONE_PV_skin_int; float trim_skin = NODEONE_PV_trim_skin; float skn_sat = NODEONE_PV_skn_sat; float skn_lum = NODEONE_PV_skn_lum; float skn_con = NODEONE_PV_skn_con; float skn_r = NODEONE_PV_skn_r; float skn_g = NODEONE_PV_skn_g; float skn_b = NODEONE_PV_skn_b; float skn_rbal = NODEONE_PV_skn_rbal; float skn_sel = NODEONE_PV_skn_sel; float skn_soft = NODEONE_PV_skn_soft; float skn_hue = NODEONE_PV_skn_hue; float skn_wide = NODEONE_PV_skn_wide; float skn_bal = NODEONE_PV_skn_bal; float skn_tilt = NODEONE_PV_skn_tilt; float skn_rec = NODEONE_PV_skn_rec; float skn_clo = NODEONE_PV_skn_clo; float skn_chi = NODEONE_PV_skn_chi; float skn_llo = NODEONE_PV_skn_llo; float skn_lhi = NODEONE_PV_skn_lhi; float skn_mop = NODEONE_PV_skn_mop; int skn_ckm = NODEONE_PV_skn_ckm; float skn_zsoft = NODEONE_PV_skn_zsoft; int skin_bypass = NODEONE_PV_skin_bypass; float skin_piv = NODEONE_PV_skin_piv; int skin_zones = NODEONE_PV_skin_zones; int skin_col_bypass = NODEONE_PV_skin_col_bypass; int skin_light_bypass = NODEONE_PV_skin_light_bypass; float skin_hi = NODEONE_PV_skin_hi; float skin_mid = NODEONE_PV_skin_mid; float skin_sh = NODEONE_PV_skin_sh; int tone_curve_bypass = NODEONE_PV_tone_curve_bypass; int tonescale_preset = NODEONE_PV_tonescale_preset; float ts_intensity = NODEONE_PV_ts_intensity; int credits = NODEONE_PV_credits; int trial_mark = NODEONE_PV_trial_mark; int display_encoding_preset = NODEONE_PV_display_encoding_preset; float look_intensity = NODEONE_PV_look_intensity; float tone_intensity = NODEONE_PV_tone_intensity; (void)0;
   
   
   
@@ -4805,7 +4929,8 @@ __DEVICE__ float3 dctl_transform(__PARAMSREF__ DctlParams& P_, int p_Width, int 
                        (!tone_curve_bypass && tonescale_preset != 0) ||
                        (!col_bypass && (col_chroma != 1.0f || col_ptw != 1.0f)) ||
                        (!trim_hl_bypass && (trim_hp != 0.0f || trim_hd != 0.0f || trim_hs != 0.0f || trim_br != 0.0f || trim_sh != 0.0f)) ||
-                       (!trim_con_bypass && (trim_blift > 0.0f || trim_wroll > 0.0f));
+                       (!trim_con_bypass && (trim_blift > 0.0f || trim_wroll > 0.0f)) ||
+                       (!(skin_col_bypass || skin_bypass) && (trim_skin*skin_int) > 0.0f);
 #ifdef NODEONE_OFF_STAGE
   
   
@@ -4828,7 +4953,9 @@ __DEVICE__ float3 dctl_transform(__PARAMSREF__ DctlParams& P_, int p_Width, int 
   const int skn_col = !skin_col_bypass && skn_I > 0.0f &&
                       (skn_sat != 0.0f || skn_lum != 0.0f || skn_con != 0.0f || skn_r != 0.0f || skn_g != 0.0f || skn_b != 0.0f || skn_rbal > 0.0f);
   const int skn_lig = !skin_light_bypass && skn_I > 0.0f && (skin_hi != 0.0f || skin_mid != 0.0f || skin_sh != 0.0f);
-  const int skn_need = skn_col || skn_lig || skin_zones == 1 || skin_check == 1;
+  
+  const int skn_line = !skin_col_bypass && skn_I > 0.0f && trim_skin > 0.0f;
+  const int skn_need = skn_col || skn_line || skn_lig || skin_zones == 1 || skin_check == 1;
   float skn_m = 0.0f, skn_zx = 0.0f, skn_wl = 0.0f;
   int skn_have = 0;
   dctl_float3x3 skn_tdw = identity();
@@ -5484,9 +5611,20 @@ __DEVICE__ float3 dctl_transform(__PARAMSREF__ DctlParams& P_, int p_Width, int 
     }
     if (NODEONE_SKIN_PREPASS == 1)
       return skn_tapc(make_float3(_tex2D(p_TexR, p_X, p_Y), _tex2D(p_TexG, p_X, p_Y), _tex2D(p_TexB, p_X, p_Y)), in_oetf, skn_tdw);
-    return skn_tap(make_float3(_tex2D(p_TexR, p_X, p_Y), _tex2D(p_TexG, p_X, p_Y), _tex2D(p_TexB, p_X, p_Y)),
-                     in_oetf, skn_tdw, skq_hue, skq_tlt, skq_hwP, skq_hwN, skq_cLo, skq_cHi, skq_cwLo, skq_cwHi,
-                     skq_lLo, skq_lHi, skq_lwLo, skq_lwHi, skq_dsc, skq_sfw, skq_rec);
+    {
+      float3 skq_t = skn_tap(make_float3(_tex2D(p_TexR, p_X, p_Y), _tex2D(p_TexG, p_X, p_Y), _tex2D(p_TexB, p_X, p_Y)),
+                       in_oetf, skn_tdw, skq_hue, skq_tlt, skq_hwP, skq_hwN, skq_cLo, skq_cHi, skq_cwLo, skq_cwHi,
+                       skq_lLo, skq_lHi, skq_lwLo, skq_lwHi, skq_dsc, skq_sfw, skq_rec);
+      
+      
+      
+      
+      if (p_Y == 0 && p_X < 3 && skin_check == 1 && (int)skn_ckm >= 1) {
+        const float3 skq_g = skn_survey(p_TexR, p_TexG, p_TexB, p_Width, p_Height, in_oetf, skn_tdw, skn_ckE((int)skn_ckm));
+        skq_t.z = p_X == 0 ? skq_g.x : (p_X == 1 ? skq_g.y : skq_g.z);
+      }
+      return skq_t;
+    }
 #endif
     const float3 skq_k = skn_key(p_TexR, p_TexG, p_TexB, p_X, p_Y, p_Width, p_Height, in_oetf, skn_tdw, skq_sft,
                                  skq_hue, skq_tlt, skq_hwP, skq_hwN, skq_cLo, skq_cHi, skq_cwLo, skq_cwHi,
@@ -5630,6 +5768,12 @@ __DEVICE__ float3 dctl_transform(__PARAMSREF__ DctlParams& P_, int p_Width, int 
     if (lk_pass == off_nT + 1) rgb = off_x1;     
   }
   if (drt_off && !off_full) {
+    
+    
+    if (skn_have && skn_line && skn_m > 0.0f) {
+      const float sk_k = 0.111f/0.18f;
+      rgb = skin_line(rgb*sk_k, 1, trim_skin*skn_I, skn_m)/sk_k;
+    }
     
     
     
@@ -6416,7 +6560,25 @@ __DEVICE__ float3 dctl_transform(__PARAMSREF__ DctlParams& P_, int p_Width, int 
   }
 
   
+
+
+
+
+
+
+  if (!off_ref && skn_have && skn_line && skn_m > 0.0f) {
+    const float sk_pk = ts_y1*ts_dsc;   
+    const int sk_p3 = display_gamut >= 1;
+    rgb = skin_line(rgb/sk_pk, sk_p3, trim_skin*skn_I, skn_m)*sk_pk;
+  }
+
+  
   if (drt_clamp) rgb = clampf3(rgb, 0.0f, 1.0f);
+
+  
+  
+  
+  const float3 ck_lin = display_gamut >= 1 ? vdot(matrix_p3_to_rec709_d65, rgb/ts_dsc) : rgb/ts_dsc;
 
   
   if (display_gamut==2) {
@@ -6585,7 +6747,7 @@ __DEVICE__ float3 dctl_transform(__PARAMSREF__ DctlParams& P_, int p_Width, int 
   
   
   
-  if (skin_zones == 1 && skin_check != 1) {
+  if (skn_need && skin_zones == 1 && skin_check != 1) {
     float3 mte = spowf3(skn_matte_ramp(skn_m), 2.4f);   
     if ((eotf > 0) && (eotf < 4)) mte = spowf3(mte, 1.0f/eotf_p);
     else if (eotf == 4) mte = eotf_pq(mte*0.02f, 1);   
@@ -6596,9 +6758,9 @@ __DEVICE__ float3 dctl_transform(__PARAMSREF__ DctlParams& P_, int p_Width, int 
   }
 
   
-  if (skin_check == 1) {
+  if (skn_need && skin_check == 1) {
     
-    float3 sl = make_float3(spowf(rgb.x, eotf_p), spowf(rgb.y, eotf_p), spowf(rgb.z, eotf_p));
+    float3 sl = ck_lin;
 
     
     const float A0 = -0.012061f, B0 = 0.014794f;
@@ -6610,10 +6772,7 @@ __DEVICE__ float3 dctl_transform(__PARAMSREF__ DctlParams& P_, int p_Width, int 
     
     const int ckm = (int)skn_ckm;
     float3 ck_g = make_float3(1.0f, 1.0f, 1.0f);
-    if (ckm >= 1) {
-      const float ckE = (ckm == 1) ? 0.85f : (ckm == 2) ? 0.55f : (ckm == 3) ? 0.45f : 1.00f;
-      ck_g = skn_survey(p_TexR, p_TexG, p_TexB, p_Width, p_Height, in_oetf, skn_tdw, ckE);
-    }
+    if (ckm >= 1) ck_g = SKN_SURVEY(p_TexR, p_TexG, p_TexB, p_Width, p_Height, in_oetf, skn_tdw, ckm);
     float3 pq  = skn_probe709_g(sl, ck_g);
     float  Lnc = _fmaxf(pq.z, 1.0e-4f);
     float  anc = pq.x / Lnc - A0;
@@ -6636,12 +6795,27 @@ __DEVICE__ float3 dctl_transform(__PARAMSREF__ DctlParams& P_, int p_Width, int 
     float wGc  = stepv * sgnc;
     float wMc  = stepv * (1.0f - sgnc);
     float wYc  = 1.0f - stepv;
-    float ccx = wYc*1.000f + wGc*0.000f + wMc*1.000f;
-    float ccy = wYc*0.950f + wGc*1.000f + wMc*0.000f;
-    float ccz = wYc*0.000f + wGc*0.120f + wMc*1.000f;
+    
+    
+    
+    
+    
+    const float3 ck_pc = make_float3(1.000f, 0.780f, 0.120f)*wYc + make_float3(0.160f, 0.900f, 0.420f)*wGc
+                       + make_float3(0.980f, 0.220f, 0.780f)*wMc;   
+    
+    
+    
+    float3 ck_pl = spowf3(ck_pc, 2.4f);
+    if (display_gamut >= 1) ck_pl = vdot(mat3_inv(matrix_p3_to_rec709_d65), ck_pl);
+    if (display_gamut == 2) ck_pl = vdot(matrix_p3_to_rec2020, ck_pl);
+    float3 ck_paint = ck_pl;
+    if ((eotf > 0) && (eotf < 4)) ck_paint = spowf3(ck_pl, 1.0f/eotf_p);
+    else if (eotf == 4) ck_paint = eotf_pq(ck_pl*0.02f, 1);
+    else if (eotf == 5) ck_paint = eotf_hlg(ck_pl*0.2f, 1);
 
-    float Vc = _fmaxf(rgb.x, _fmaxf(rgb.y, rgb.z));
-    const float K_PAINT_LEVEL = 0.52f;
+    
+    
+    float Vc = spowf(_fmaxf(sl.x, _fmaxf(sl.y, sl.z)), 1.0f/2.4f);
 
     
     
@@ -6650,9 +6824,12 @@ __DEVICE__ float3 dctl_transform(__PARAMSREF__ DctlParams& P_, int p_Width, int 
     pwc = pwc * smootherstep(0.004f, 0.020f, Vc);
     pwc = pwc * ccon;
 
-    rgb.x = rgb.x + pwc*(ccx*K_PAINT_LEVEL - rgb.x);
-    rgb.y = rgb.y + pwc*(ccy*K_PAINT_LEVEL - rgb.y);
-    rgb.z = rgb.z + pwc*(ccz*K_PAINT_LEVEL - rgb.z);
+    
+    
+    
+    
+    const float ck_a = smootherstep(0.0f, 0.5f, pwc);
+    rgb = rgb + (ck_paint - rgb)*ck_a;
 
     if (legend == 1)
       rgb = draw_check_legend(rgb, (float)p_X, (float)p_Y, res.x, res.y);
@@ -6713,7 +6890,7 @@ static void cpu_render(const void* pv, const float* src, ptrdiff_t srcRowFloats,
 }
 } // namespace nodeone_drt
 
-#line 6717 "gen/drt.cpp"
+#line 6894 "gen/drt.cpp"
 namespace nodeone_drt {
 static const char* const kMetalSource =
 R"NODEONE(// =============================================================================
@@ -6937,6 +7114,7 @@ struct DctlParams {
     float trim_mp;
     float trim_mp_pv;
     float skin_int;
+    float trim_skin;
     float skn_sat;
     float skn_lum;
     float skn_con;
@@ -6991,8 +7169,8 @@ struct DctlParams {
 #define NODEONE_PV_drt_mode (P_.drt_mode)
 #endif
 #ifdef NODEONE_SPEC_tn_Lp
-#define NODEONE_PV_tn_)NODEONE"
-R"NODEONE(Lp (NODEONE_SPEC_tn_Lp)
+#)NODEONE"
+R"NODEONE(define NODEONE_PV_tn_Lp (NODEONE_SPEC_tn_Lp)
 #else
 #define NODEONE_PV_tn_Lp (P_.tn_Lp)
 #endif
@@ -7215,6 +7393,11 @@ R"NODEONE(Lp (NODEONE_SPEC_tn_Lp)
 #define NODEONE_PV_skin_int (NODEONE_SPEC_skin_int)
 #else
 #define NODEONE_PV_skin_int (P_.skin_int)
+#endif
+#ifdef NODEONE_SPEC_trim_skin
+#define NODEONE_PV_trim_skin (NODEONE_SPEC_trim_skin)
+#else
+#define NODEONE_PV_trim_skin (P_.trim_skin)
 #endif
 #ifdef NODEONE_SPEC_skn_sat
 #define NODEONE_PV_skn_sat (NODEONE_SPEC_skn_sat)
@@ -7647,6 +7830,8 @@ R"NODEONE(Lp (NODEONE_SPEC_tn_Lp)
 
 
 
+)NODEONE"
+R"NODEONE(
 
 
 
@@ -7793,8 +7978,8 @@ R"NODEONE(Lp (NODEONE_SPEC_tn_Lp)
 
 
 
-#if ((__RESOLVE_)NODEONE"
-R"NODEONE(VER_MAJOR__ > 19)) || ((__RESOLVE_VER_MAJOR__ == 19) && (__RESOLVE_VER_MINOR__ >= 1))
+
+#if ((__RESOLVE_VER_MAJOR__ > 19)) || ((__RESOLVE_VER_MAJOR__ == 19) && (__RESOLVE_VER_MINOR__ >= 1))
 
 
 
@@ -8048,15 +8233,15 @@ __DEVICE__ float3 eotf_pq(float3 rgb, int inverse) {
   if (inverse == 1) {
     
     
-    
+    )NODEONE"
+R"NODEONE(
     
     
     rgb = clampminf3(rgb, 0.0f);
     rgb = spowf3(rgb, m1);
     rgb = spowf3((c1 + c2*rgb)/(1.0f + c3*rgb), m2);
   } else {
-    rgb = spowf3(rgb, 1.0f/m2)NODEONE"
-R"NODEONE();
+    rgb = spowf3(rgb, 1.0f/m2);
     rgb = spowf3((rgb - c1)/(c2 - c3*rgb), 1.0f/m1);
   }
   return rgb;
@@ -8549,7 +8734,8 @@ __DEVICE__ float smootherstep(float e0, float e1, float x) {
 }
 
 #define DEN_FOG    0.0075f     
-#define DEN_LOG018 -2.41503750f 
+#define DEN_LOG018 )NODEONE"
+R"NODEONE(-2.41503750f 
 
 
 
@@ -8594,8 +8780,7 @@ __DEVICE__ float smootherstep(float e0, float e1, float x) {
 
 
 #define DEN_WK     1.283f       
-#define DEN_)NODEONE"
-R"NODEONE(KC     1.20f       
+#define DEN_KC     1.20f       
 
 
 
@@ -8913,8 +9098,8 @@ __CONSTANT__ float PT_TOP[7][3][97] = {
   {{0.042611f,0.047409f,0.052177f,0.056891f,0.061538f,0.066108f,0.070595f,0.074991f,0.079288f,0.083480f,0.087558f,0.091515f,0.095323f,0.098747f,0.101352f,0.102568f,0.102260f,0.100712f,0.098561f,0.096218f,0.093874f,0.091530f,0.089186f,0.086843f,0.084499f,0.082155f,0.079811f,0.077468f,0.075124f,0.072780f,0.070436f,0.068093f,0.065749f,0.063405f,0.061061f,0.058718f,0.056374f,0.054030f,0.051686f,0.049343f,0.046999f,0.044655f,0.042311f,0.039968f,0.037624f,0.035280f,0.032936f,0.030593f,0.028249f,0.025905f,0.023561f,0.021218f,0.018874f,0.016530f,0.014186f,0.011843f,0.009499f,0.007155f,0.004811f,0.002468f,0.000124f,-0.002220f,-0.004564f,-0.006907f,-0.009251f,-0.011595f,-0.013939f,-0.016282f,-0.018626f,-0.020970f,-0.023314f,-0.025657f,-0.028001f,-0.030345f,-0.032689f,-0.035032f,-0.037376f,-0.039720f,-0.042064f,-0.044407f,-0.046751f,-0.049095f,-0.051439f,-0.053782f,-0.056126f,-0.058470f,-0.060814f,-0.063157f,-0.065501f,-0.067845f,-0.069964f,-0.070780f,-0.068249f,-0.059926f,-0.044849f,-0.023983f,0.000000f},
    {0.023961f,0.028835f,0.033686f,0.038497f,0.043254f,0.047949f,0.052576f,0.057125f,0.061591f,0.065965f,0.070239f,0.074405f,0.078455f,0.082382f,0.086176f,0.089707f,0.092642f,0.094459f,0.094823f,0.093816f,0.091926f,0.089664f,0.087320f,0.084976f,0.082632f,0.080289f,0.077945f,0.075601f,0.073257f,0.070914f,0.068570f,0.066226f,0.063882f,0.061539f,0.059195f,0.056851f,0.054507f,0.052164f,0.049820f,0.047476f,0.045132f,0.042789f,0.040445f,0.038101f,0.035757f,0.033414f,0.031070f,0.028726f,0.026382f,0.024039f,0.021695f,0.019351f,0.017007f,0.014664f,0.012320f,0.009976f,0.007632f,0.005289f,0.002945f,0.000601f,-0.001743f,-0.004086f,-0.006430f,-0.008774f,-0.011118f,-0.013461f,-0.015805f,-0.018149f,-0.020493f,-0.022836f,-0.025180f,-0.027524f,-0.029868f,-0.032211f,-0.034555f,-0.036899f,-0.039243f,-0.041586f,-0.043930f,-0.046274f,-0.048618f,-0.050961f,-0.053305f,-0.055649f,-0.057993f,-0.060336f,-0.062680f,-0.065024f,-0.067368f,-0.069711f,-0.071653f,-0.071968f,-0.068506f,-0.059284f,-0.043746f,-0.023189f,0.000000f},
    {-0.037714f,-0.034320f,-0.030948f,-0.027613f,-0.024326f,-0.021094f,-0.017924f,-0.014823f,-0.011797f,-0.008853f,-0.005997f,-0.003237f,-0.000578f,0.001971f,0.004327f,0.006250f,0.007348f,0.007310f,0.006160f,0.004244f,0.001986f,-0.000358f,-0.002701f,-0.005045f,-0.007389f,-0.009733f,-0.012076f,-0.014420f,-0.016764f,-0.019108f,-0.021451f,-0.023795f,-0.026139f,-0.028483f,-0.030826f,-0.033170f,-0.035514f,-0.037858f,-0.040201f,-0.042545f,-0.044889f,-0.047233f,-0.049576f,-0.051920f,-0.054264f,-0.056608f,-0.058951f,-0.061295f,-0.063639f,-0.065983f,-0.068326f,-0.070670f,-0.073014f,-0.075358f,-0.077701f,-0.080045f,-0.082389f,-0.084733f,-0.087076f,-0.089420f,-0.091764f,-0.094108f,-0.096451f,-0.098795f,-0.101139f,-0.103483f,-0.105826f,-0.108170f,-0.110514f,-0.112858f,-0.115201f,-0.117545f,-0.119889f,-0.122233f,-0.124576f,-0.126920f,-0.129264f,-0.131608f,-0.133951f,-0.136295f,-0.138639f,-0.140983f,-0.143326f,-0.145670f,-0.148014f,-0.150358f,-0.152507f,-0.153642f,-0.152239f,-0.146561f,-0.135850f,-0.120478f,-0.101520f,-0.079631f,-0.055108f,-0.028259f,0.000000f}},
-  {{0.087620f,0.092411f,0.097173f,0.101886f,0.106535f,0.111112f,0.115611f,0.120023f,0.124343f,0.128562f,0.132673f,0.136503f,0.139664f,0.141559f,0.141881f,0.140776f,0.138823f,0.136534f,0.134191f,0.131847f,0.129503f,0.127159f,0.124816f,0.122472f,0.120128f,0.117784f,0.115441f,0.113097f,0.110753f,0.108409f,0.106066f,0.103722f,0.101378f,0.099034f,0.096691f,0.094347f,0.092003f,0.089659f,0.087316f,0.084972f,0.082628f,0.080284f,0.077941f,0.075597f,0.073253f,0.070909f,0.068566f,0.066222f,0.063878f,0.061534f,0.059191f,0.056847f,0.054503f,0.052159f,0.049816f,0.047472f,0.045128f,0.042784f,0.040441f,0.038097f,0.035753f,0.033409f,0.031066f,0.028722f,0.026378f,0.024034f,0.021691f,0.019347f,0.017003f,0.014659f,0.012316f,0.009972f,0.007628f,0.005284f,0.002941f,0.000597f,-0.001747f,-0.0)NODEONE"
-R"NODEONE(04091f,-0.006434f,-0.008778f,-0.011122f,-0.013466f,-0.015809f,-0.018153f,-0.020497f,-0.022841f,-0.025184f,-0.027528f,-0.029872f,-0.032216f,-0.034559f,-0.036867f,-0.038275f,-0.036981f,-0.030356f,-0.017429f,0.000000f},
+  {{0.087620f,0.092411f,0.097173f,0.101886f,0.106535f,0.111112f,0.115611f,0.120023f,0.124343f,0.128562f,0.132673f,0.136503f,0.139664f,0.141559f,0.141881f,0.140776f,0.138823f,0.136534f,0.134191f,0.131847f,0.129503f,0.127159f,0.124816f,0.122472f,0.120128f,0.117784f,0.115441f,0.113097f,0.110753f,0.108409f,0.106066f,0.103722f,0.101378f,0.099034f,0.096691f,0.094347f,0.092003f,0.089659f,0.087316f,0.084972f,0.082628f,0.080284f,0.077941f,0.075597f,0.073253f,0.070909f,0.068566f,0.066222f,0.063878f,0.061534f,0.059191f,0.056847f,0.054503f,0.052159f,0.049816f,0.047472f,0.045128f,0.042784f,0.040441f,0.038097f,0.035753f,0)NODEONE"
+R"NODEONE(.033409f,0.031066f,0.028722f,0.026378f,0.024034f,0.021691f,0.019347f,0.017003f,0.014659f,0.012316f,0.009972f,0.007628f,0.005284f,0.002941f,0.000597f,-0.001747f,-0.004091f,-0.006434f,-0.008778f,-0.011122f,-0.013466f,-0.015809f,-0.018153f,-0.020497f,-0.022841f,-0.025184f,-0.027528f,-0.029872f,-0.032216f,-0.034559f,-0.036867f,-0.038275f,-0.036981f,-0.030356f,-0.017429f,0.000000f},
    {0.003691f,0.008314f,0.012920f,0.017497f,0.022034f,0.026523f,0.030958f,0.035330f,0.039631f,0.043855f,0.047993f,0.052037f,0.055979f,0.059812f,0.063526f,0.067114f,0.070525f,0.073518f,0.075663f,0.076482f,0.075898f,0.074227f,0.072039f,0.069695f,0.067352f,0.065008f,0.062664f,0.060320f,0.057977f,0.055633f,0.053289f,0.050945f,0.048602f,0.046258f,0.043914f,0.041570f,0.039227f,0.036883f,0.034539f,0.032195f,0.029852f,0.027508f,0.025164f,0.022820f,0.020477f,0.018133f,0.015789f,0.013445f,0.011102f,0.008758f,0.006414f,0.004070f,0.001727f,-0.000617f,-0.002961f,-0.005305f,-0.007648f,-0.009992f,-0.012336f,-0.014680f,-0.017023f,-0.019367f,-0.021711f,-0.024055f,-0.026398f,-0.028742f,-0.031086f,-0.033430f,-0.035773f,-0.038117f,-0.040461f,-0.042805f,-0.045148f,-0.047492f,-0.049836f,-0.052180f,-0.054523f,-0.056867f,-0.059211f,-0.061555f,-0.063898f,-0.066242f,-0.068586f,-0.070930f,-0.073273f,-0.075617f,-0.077961f,-0.080305f,-0.082648f,-0.084843f,-0.085994f,-0.084361f,-0.077698f,-0.064938f,-0.046479f,-0.024178f,0.000000f},
    {-0.078596f,-0.075989f,-0.073410f,-0.070881f,-0.068413f,-0.066017f,-0.063697f,-0.061462f,-0.059371f,-0.057632f,-0.056601f,-0.056617f,-0.057706f,-0.059583f,-0.061824f,-0.064168f,-0.066511f,-0.068855f,-0.071199f,-0.073543f,-0.075886f,-0.078230f,-0.080574f,-0.082918f,-0.085261f,-0.087605f,-0.089949f,-0.092293f,-0.094636f,-0.096980f,-0.099324f,-0.101668f,-0.104011f,-0.106355f,-0.108699f,-0.111043f,-0.113386f,-0.115730f,-0.118074f,-0.120418f,-0.122761f,-0.125105f,-0.127449f,-0.129793f,-0.132136f,-0.134480f,-0.136824f,-0.139168f,-0.141511f,-0.143855f,-0.146199f,-0.148543f,-0.150886f,-0.153230f,-0.155574f,-0.157918f,-0.160261f,-0.162605f,-0.164949f,-0.167293f,-0.169636f,-0.171980f,-0.174324f,-0.176668f,-0.179011f,-0.181355f,-0.183699f,-0.186043f,-0.188386f,-0.190730f,-0.193074f,-0.195418f,-0.197761f,-0.200105f,-0.202449f,-0.204793f,-0.207136f,-0.209480f,-0.211824f,-0.214168f,-0.216511f,-0.218855f,-0.221199f,-0.223543f,-0.225886f,-0.227956f,-0.228714f,-0.226267f,-0.218590f,-0.204877f,-0.185709f,-0.162414f,-0.135795f,-0.106056f,-0.073138f,-0.037416f,0.000000f}},
   {{0.010262f,0.015533f,0.020771f,0.025948f,0.031048f,0.036062f,0.040982f,0.045801f,0.050510f,0.055101f,0.059566f,0.063898f,0.068070f,0.071838f,0.074748f,0.076192f,0.076021f,0.074530f,0.072393f,0.070049f,0.067706f,0.065362f,0.063018f,0.060674f,0.058331f,0.055987f,0.053643f,0.051299f,0.048956f,0.046612f,0.044268f,0.041924f,0.039581f,0.037237f,0.034893f,0.032549f,0.030206f,0.027862f,0.025518f,0.023174f,0.020831f,0.018487f,0.016143f,0.013799f,0.011456f,0.009112f,0.006768f,0.004424f,0.002081f,-0.000263f,-0.002607f,-0.004951f,-0.007294f,-0.009638f,-0.011982f,-0.014326f,-0.016669f,-0.019013f,-0.021357f,-0.023701f,-0.026044f,-0.028388f,-0.030732f,-0.033076f,-0.035419f,-0.037763f,-0.040107f,-0.042451f,-0.044794f,-0.047138f,-0.049482f,-0.051826f,-0.054169f,-0.056513f,-0.058857f,-0.061201f,-0.063544f,-0.065888f,-0.068232f,-0.070576f,-0.072919f,-0.075263f,-0.077607f,-0.079951f,-0.082294f,-0.084638f,-0.086982f,-0.089326f,-0.091669f,-0.093992f,-0.095426f,-0.094149f,-0.087331f,-0.073483f,-0.052788f,-0.027509f,0.000000f},
@@ -8926,8 +9111,8 @@ R"NODEONE(04091f,-0.006434f,-0.008778f,-0.011122f,-0.013466f,-0.015809f,-0.01815
   {{0.008483f,0.010040f,0.011597f,0.013152f,0.014704f,0.016249f,0.017786f,0.019311f,0.020820f,0.022311f,0.023781f,0.025226f,0.026643f,0.028030f,0.029382f,0.030696f,0.031968f,0.033197f,0.034377f,0.035506f,0.036580f,0.037595f,0.038549f,0.039438f,0.040258f,0.041007f,0.041679f,0.042274f,0.042786f,0.043214f,0.043553f,0.043801f,0.043956f,0.044013f,0.043970f,0.043826f,0.043576f,0.043220f,0.042755f,0.042179f,0.041489f,0.040686f,0.039751f,0.038630f,0.037241f,0.035522f,0.033499f,0.031269f,0.028948f,0.026604f,0.024261f,0.021917f,0.019573f,0.017229f,0.014886f,0.012542f,0.010198f,0.007854f,0.005511f,0.003167f,0.000823f,-0.001521f,-0.003864f,-0.006208f,-0.008552f,-0.010896f,-0.013239f,-0.015583f,-0.017927f,-0.020271f,-0.022614f,-0.024958f,-0.027302f,-0.029646f,-0.031989f,-0.034333f,-0.036677f,-0.039021f,-0.041364f,-0.043708f,-0.046005f,-0.048117f,-0.049802f,-0.050831f,-0.051100f,-0.050654f,-0.049581f,-0.047922f,-0.045655f,-0.042727f,-0.039084f,-0.034671f,-0.029426f,-0.023286f,-0.016230f,-0.008361f,0.000000f},
    {0.012929f,0.013938f,0.014940f,0.015928f,0.016899f,0.017850f,0.018781f,0.019689f,0.020572f,0.021428f,0.022257f,0.023055f,0.023822f,0.024554f,0.025251f,0.025910f,0.026529f,0.027107f,0.027642f,0.028132f,0.028574f,0.028967f,0.029309f,0.029599f,0.029834f,0.030012f,0.030133f,0.030193f,0.030192f,0.030128f,0.029999f,0.029804f,0.029541f,0.029209f,0.028808f,0.028334f,0.027788f,0.027169f,0.026476f,0.025708f,0.024864f,0.023945f,0.022950f,0.021878f,0.020731f,0.019508f,0.018210f,0.016838f,0.015393f,0.013876f,0.012289f,0.010634f,0.008912f,0.007127f,0.005281f,0.003378f,0.001421f,-0.000586f,-0.002638f,-0.004731f,-0.006858f,-0.009014f,-0.011193f,-0.013387f,-0.015589f,-0.017790f,-0.019982f,-0.022154f,-0.024297f,-0.026400f,-0.028450f,-0.030435f,-0.032341f,-0.034154f,-0.035858f,-0.037437f,-0.038874f,-0.040149f,-0.041243f,-0.042135f,-0.042803f,-0.043223f,-0.043371f,-0.043221f,-0.042744f,-0.041911f,-0.040691f,-0.039053f,-0.036961f,-0.034379f,-0.031270f,-0.027594f,-0.023307f,-0.018367f,-0.012758f,-0.006558f,0.000000f},
    {-0.000350f,0.000365f,0.001074f,0.001774f,0.002462f,0.003136f,0.003795f,0.004438f,0.005063f,0.005669f,0.006254f,0.006817f,0.007356f,0.007870f,0.008357f,0.008817f,0.009247f,0.009645f,0.010011f,0.010343f,0.010639f,0.010898f,0.011119f,0.011299f,0.011437f,0.011533f,0.011584f,0.011589f,0.011547f,0.011457f,0.011317f,0.011125f,0.010882f,0.010586f,0.010235f,0.009830f,0.009368f,0.008850f,0.008275f,0.007641f,0.006950f,0.006200f,0.005391f,0.004523f,0.003597f,0.002613f,0.001572f,0.000473f,-0.000681f,-0.001890f,-0.003153f,-0.004467f,-0.005832f,-0.007243f,-0.008700f,-0.010200f,-0.011738f,-0.013312f,-0.014918f,-0.016551f,-0.018206f,-0.019880f,-0.021565f,-0.023256f,-0.024946f,-0.026628f,-0.028295f,-0.029937f,-0.031546f,-0.033113f,-0.034626f,-0.036075f,-0.037449f,-0.038733f,-0.039916f,-0.040982f,-0.041917f,-0.042703f,-0.043325f,-0.043763f,-0.043998f,-0.044010f,-0.043777f,-0.043275f,-0.042481f,-0.041370f,-0.039913f,-0.038082f,-0.035847f,-0.033177f,-0.030037f,-0.026394f,-0.022208f,-0.017443f,-0.012084f,-0.006201f,0.000000f}},
-  {{0.062945f,0.067978f,0.072967f,0.077879f,0.082695f,0.087406f,0.092003f,0.096480f,0.100827f,0.105033f,0.108864f,0.111874f,0.113425f,0.113340f,0.111891f,0.109768f,0.107425f,0.105081f,0.102737f,0.100393f,0.098050f,0.095706f,0.093362f,0.091018f,0.088675f,0.086331f,0.083987f,0.081643f,0.079300f,0.076956f,0.074612f,0.072268f,0.069925f,0.067581f,0.065237f,0.062893f,0.060550f,0.058206f,0.055862f,0.053518f,0.051175f,0.048831f,0.046487f,0.044143f,0.041800f,0.039456f,0.037112f,0.034768f,0.032425f,0.030081f,0.027737f,0.025393f,0.023050f,0.020706f,0.018362f,0.016018f,0.013675f,0.011331f,0.008987f,0.006643f,0.004300f,0.001956f,-0.000388f,-0.002732f,-0.005075f,-0.00741)NODEONE"
-R"NODEONE(9f,-0.009763f,-0.012107f,-0.014450f,-0.016794f,-0.019138f,-0.021482f,-0.023825f,-0.026169f,-0.028513f,-0.030857f,-0.033200f,-0.035544f,-0.037888f,-0.040232f,-0.042575f,-0.044919f,-0.047263f,-0.049607f,-0.051950f,-0.054294f,-0.056638f,-0.058982f,-0.061325f,-0.063669f,-0.066013f,-0.067656f,-0.066827f,-0.060561f,-0.046800f,-0.025624f,0.000000f},
+  {{0.062945f,0.067978f,0.072967f,0.077879f,0.082695f,0.087406f,0.092003f,0.096480f,0.100827f,0.105033f,0.108864f,0.111874f,0.113425f,0.113340f,0.111891f,0.109768f,0.107425f,0.105081f,0.102737f,0.100393f,0.098050f,0.095706f,0.093362f,0.091018f,0.088675f,0.086331f,0.083987f,0.081643f,0.079300f,0.076956f,0.074612f,0.072268f,0.069925f,0.067581f,0.065237f,0.062893f,0.060550f,0.058206f,0.055862f,0.053518f,0.051175f,0.048831f,0.046487f,0.044143f,0.041800f,0.039456f,0.037112f,0.034768f,0.032425f,0.03008)NODEONE"
+R"NODEONE(1f,0.027737f,0.025393f,0.023050f,0.020706f,0.018362f,0.016018f,0.013675f,0.011331f,0.008987f,0.006643f,0.004300f,0.001956f,-0.000388f,-0.002732f,-0.005075f,-0.007419f,-0.009763f,-0.012107f,-0.014450f,-0.016794f,-0.019138f,-0.021482f,-0.023825f,-0.026169f,-0.028513f,-0.030857f,-0.033200f,-0.035544f,-0.037888f,-0.040232f,-0.042575f,-0.044919f,-0.047263f,-0.049607f,-0.051950f,-0.054294f,-0.056638f,-0.058982f,-0.061325f,-0.063669f,-0.066013f,-0.067656f,-0.066827f,-0.060561f,-0.046800f,-0.025624f,0.000000f},
    {0.072002f,0.076319f,0.080601f,0.084819f,0.088956f,0.093004f,0.096955f,0.100802f,0.104538f,0.108092f,0.111194f,0.113380f,0.114182f,0.113553f,0.111852f,0.109652f,0.107309f,0.104965f,0.102621f,0.100277f,0.097934f,0.095590f,0.093246f,0.090902f,0.088559f,0.086215f,0.083871f,0.081527f,0.079184f,0.076840f,0.074496f,0.072152f,0.069809f,0.067465f,0.065121f,0.062777f,0.060434f,0.058090f,0.055746f,0.053402f,0.051059f,0.048715f,0.046371f,0.044027f,0.041684f,0.039340f,0.036996f,0.034652f,0.032309f,0.029965f,0.027621f,0.025277f,0.022934f,0.020590f,0.018246f,0.015902f,0.013559f,0.011215f,0.008871f,0.006527f,0.004184f,0.001840f,-0.000504f,-0.002848f,-0.005191f,-0.007535f,-0.009879f,-0.012223f,-0.014566f,-0.016910f,-0.019254f,-0.021598f,-0.023941f,-0.026285f,-0.028629f,-0.030973f,-0.033316f,-0.035660f,-0.038004f,-0.040348f,-0.042691f,-0.045035f,-0.047379f,-0.049723f,-0.052066f,-0.054410f,-0.056754f,-0.059098f,-0.061441f,-0.063785f,-0.066129f,-0.067726f,-0.066780f,-0.060320f,-0.046443f,-0.025346f,0.000000f},
    {0.010525f,0.013413f,0.016274f,0.019088f,0.021843f,0.024532f,0.027149f,0.029689f,0.032146f,0.034515f,0.036789f,0.038890f,0.040589f,0.041513f,0.041363f,0.040157f,0.038221f,0.035960f,0.033616f,0.031272f,0.028929f,0.026585f,0.024241f,0.021897f,0.019554f,0.017210f,0.014866f,0.012522f,0.010179f,0.007835f,0.005491f,0.003147f,0.000804f,-0.001540f,-0.003884f,-0.006228f,-0.008571f,-0.010915f,-0.013259f,-0.015603f,-0.017946f,-0.020290f,-0.022634f,-0.024978f,-0.027321f,-0.029665f,-0.032009f,-0.034353f,-0.036696f,-0.039040f,-0.041384f,-0.043728f,-0.046071f,-0.048415f,-0.050759f,-0.053103f,-0.055446f,-0.057790f,-0.060134f,-0.062478f,-0.064821f,-0.067165f,-0.069509f,-0.071853f,-0.074196f,-0.076540f,-0.078884f,-0.081228f,-0.083571f,-0.085915f,-0.088259f,-0.090603f,-0.092946f,-0.095290f,-0.097634f,-0.099978f,-0.102321f,-0.104665f,-0.107009f,-0.109353f,-0.111696f,-0.114040f,-0.116384f,-0.118728f,-0.121071f,-0.123415f,-0.125759f,-0.127869f,-0.128860f,-0.127109f,-0.120871f,-0.109433f,-0.093268f,-0.073494f,-0.050898f,-0.026112f,0.000000f}}
 };
@@ -9166,10 +9351,10 @@ __DEVICE__ int glyph_row(int c, int r) {
     else if (c == C_U)   { r0=0x11; r1=0x11; r2=0x11; r3=0x11; r4=0x11; r5=0x11; r6=0x0E; }
     else if (c == C_V)   { r0=0x11; r1=0x11; r2=0x11; r3=0x11; r4=0x11; r5=0x0A; r6=0x04; }
     else if (c == C_W)   { r0=0x11; r1=0x11; r2=0x11; r3=0x15; r4=0x15; r5=0x1B; r6=0x11; }
-    else if (c == C_X)   { r0=0x11; r1=0x11; r2=0x0A; r3=0x04; r4=0x0A; r5=0x11; r6=0x11; }
+    else if (c == C_X)   { r0=0x11; r1=0x11; )NODEONE"
+R"NODEONE(r2=0x0A; r3=0x04; r4=0x0A; r5=0x11; r6=0x11; }
     else if (c == C_Y)   { r0=0x11; r1=0x11; r2=0x0A; r3=0x04; r4=0x04; r5=0x04; r6=0x04; }
-    else if (c == C_Z)   )NODEONE"
-R"NODEONE({ r0=0x1F; r1=0x01; r2=0x02; r3=0x04; r4=0x08; r5=0x10; r6=0x1F; }
+    else if (c == C_Z)   { r0=0x1F; r1=0x01; r2=0x02; r3=0x04; r4=0x08; r5=0x10; r6=0x1F; }
     else if (c == C_D0)  { r0=0x0E; r1=0x11; r2=0x13; r3=0x15; r4=0x19; r5=0x11; r6=0x0E; }
     else if (c == C_D1)  { r0=0x04; r1=0x0C; r2=0x04; r3=0x04; r4=0x04; r5=0x04; r6=0x0E; }
     else if (c == C_D2)  { r0=0x0E; r1=0x11; r2=0x01; r3=0x02; r4=0x04; r5=0x08; r6=0x1F; }
@@ -9309,9 +9494,9 @@ __DEVICE__ float3 draw_check_legend(float3 base, float px, float py, float Wf, f
                    72.0f*s + _fmaxf(1.6f*s, 1.0f), aa) * 0.55f);
 
     
-    float3 col_yellow  = make_float3(0.520f, 0.494f, 0.000f);
-    float3 col_green   = make_float3(0.000f, 0.520f, 0.062f);
-    float3 col_magenta = make_float3(0.520f, 0.000f, 0.520f);
+    float3 col_yellow  = make_float3(1.000f, 0.780f, 0.120f);
+    float3 col_green   = make_float3(0.160f, 0.900f, 0.420f);
+    float3 col_magenta = make_float3(0.980f, 0.220f, 0.780f);
 
     float swx0 = 20.0f * s, swx1 = swx0 + 26.0f * s;   
     float rowGap = 120.0f * s;
@@ -9428,11 +9613,11 @@ __DEVICE__ float3 draw_zones_legend(float3 base, float px, float py, float Wf, f
             col = over_di(col, c_ttl, txt_cov(ux, uy, tx, ty, fn, 10,
                           C_H, C_I, C_G, C_H, C_L, C_I, C_G, C_H, C_T, C_S, C_SP));
             col = over_di(col, c_txt, txt_cov(ux, uy, tx, by, fn, 6,
-                          C_A, C_B, C_O, C_V, C_E, C_SP, C_SP, C_SP, C_SP, C_SP, C_SP));
+                          C_A, C_B, C_O, C_V, C_E, C_SP, C_SP, C_SP, C_SP, )NODEONE"
+R"NODEONE(C_SP, C_SP));
             col = over_di(col, c_txt, num_cov(ux, uy, tx + 6.0f*adv, by, fn, b2));
         } else if (k == 1) {
-            col = over_di(col, c_ttl, )NODEONE"
-R"NODEONE(txt_cov(ux, uy, tx, ty, fn, 8,
+            col = over_di(col, c_ttl, txt_cov(ux, uy, tx, ty, fn, 8,
                           C_M, C_I, C_D, C_T, C_O, C_N, C_E, C_S, C_SP, C_SP, C_SP));
             col = over_di(col, c_txt, num_cov(ux, uy, tx, by, fn, b1));
             col = over_di(col, c_txt, txt_cov(ux, uy, tx + 5.0f*adv, by, fn, 4,
@@ -9617,6 +9802,109 @@ __DEVICE__ float3 ok_lab_to_rgb(float3 lab, dctl_float3x3 from_lms) {
 
 
 
+__DEVICE__ float2 skin_dev(float3 c709) {
+  const float A0 = -0.012061f, B0 = 0.014794f;
+  const float rac = 0.73728f, rbc = 0.67559f;     
+  const float3 pq = skchk_probe(c709);
+  const float Ln = _fmaxf(pq.z, 1.0e-4f);
+  const float an = pq.x/Ln - A0, bn = pq.y/Ln - B0;
+  const float uc = an*rac + bn*rbc, vc = bn*rac - an*rbc;
+  const float nc = _sqrtf(uc*uc + vc*vc);
+  const float phi = _atan2f(vc, uc);
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  const float3 klab = ovl_oklab(c709);
+  const float kC = _sqrtf(klab.y*klab.y + klab.z*klab.z);
+  const float cr = kC/_fmaxf(klab.x, 1.0e-4f);
+  float w = smootherstep(0.015f, 0.05f, cr)*(1.0f - smootherstep(0.24f, 0.34f, cr));
+  w *= smootherstep(0.004f, 0.020f, fmaxf3(c709));
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  w *= phi >= 0.0f ? 1.0f - smootherstep(0.2094f, 0.5236f, phi)
+                   : 1.0f - smootherstep(0.2618f, 0.7854f, -phi);
+  return make_float2(phi, w);
+}
+
+__DEVICE__ float3 skin_line(float3 rgb, int p3, float k, float wsp) {
+  const dctl_float3x3 to_lms = p3 ? ok_p3_to_lms : ok_rec709_to_lms;
+  const dctl_float3x3 from_lms = p3 ? ok_lms_to_p3 : ok_lms_to_rec709;
+  const float3 c709 = p3 ? vdot(matrix_p3_to_rec709_d65, rgb) : rgb;
+  const float2 d0 = skin_dev(c709);
+  
+  
+  
+  
+  
+  const float3 sl_lab = ovl_oklab(c709);
+  const float sl_cr = _sqrtf(sl_lab.y*sl_lab.y + sl_lab.z*sl_lab.z)/_fmaxf(sl_lab.x, 1.0e-4f);
+  const float sl_g = smootherstep(0.015f, 0.05f, sl_cr)*(1.0f - smootherstep(0.24f, 0.34f, sl_cr))
+                   * smootherstep(0.004f, 0.020f, fmaxf3(c709));
+  
+  
+  
+  const float wm = _clampf(wsp, 0.0f, 1.0f);
+  const float kw = k*(1.0f - (1.0f - wm)*(1.0f - wm))*sl_g;
+  if (kw <= 0.0f) return rgb;
+  
+  const float3 yw = p3 ? make_float3(0.228974640369f, 0.691738605499f, 0.079286918044f)
+                       : make_float3(0.212639078498f, 0.715168714523f, 0.072192311287f);
+  const float Y0 = yw.x*rgb.x + yw.y*rgb.y + yw.z*rgb.z;
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  const float sl_l0 = 0.44f, sl_l1 = 0.87f;
+  const float sl_b = 1.0f - smootherstep(sl_l0, sl_l1, _fabs(d0.x));
+  const float target = d0.x - kw*d0.x*sl_b;
+  float3 c = rgb;
+  for (int it = 0; it < 3; ++it) {
+    const float cur = it == 0 ? d0.x : skin_dev(p3 ? vdot(matrix_p3_to_rec709_d65, c) : c).x;
+    const float dh = target - cur;
+    const float3 lab = ok_rgb_to_lab(c, to_lms);
+    const float cs = _cosf(dh), sn = _sinf(dh);
+    c = ok_lab_to_rgb(make_float3(lab.x, lab.y*cs - lab.z*sn, lab.y*sn + lab.z*cs), from_lms);
+  }
+  
+  const float Y1 = yw.x*c.x + yw.y*c.y + yw.z*c.z;
+  if (Y1 > 1.0e-9f) c = c*(Y0/Y1);
+  return c;
+}
+
 
 
 
@@ -9684,7 +9972,8 @@ __DEVICE__ ts_out ts_core(float3 rgb, float3 crv_val, int crv_on,
   {
     float hcon_p = _powf(2.0f, hcon);
     tsn = contrast_high(tsn, hcon_p, hcon_pv, hcon_st, 0);
-    ts_pt = contrast_high(ts_pt, hcon_p, hcon_pv, hcon_st, 0);
+    ts_pt = contrast_high(ts_pt, hcon_p, hcon_pv, hcon_st, 0))NODEONE"
+R"NODEONE(;
     sh_fl = contrast_high(sh_fl, hcon_p, hcon_pv, hcon_st, 0);
     if (crv_on) crv_val = make_float3(contrast_high(crv_val.x, hcon_p, hcon_pv, hcon_st, 0),
                                       contrast_high(crv_val.y, hcon_p, hcon_pv, hcon_st, 0),
@@ -9798,8 +10087,7 @@ __DEVICE__ float3 skn_di3_to_lin(float3 c) { return make_float3(skn_di_to_lin(c.
 
 
 __DEVICE__ float3 skn_lms_lin(float3 lin) {
-    float ax =  1.1009131f*lin.x + 0.00489)NODEONE"
-R"NODEONE(71f*lin.y - 0.1058164f*lin.z;
+    float ax =  1.1009131f*lin.x + 0.0048971f*lin.y - 0.1058164f*lin.z;
     float ay = -0.0231801f*lin.x + 1.3045791f*lin.y - 0.2813965f*lin.z;
     float az = -0.0850872f*lin.x - 0.1277640f*lin.y + 1.2128511f*lin.z;
     float lms_l = 0.6353221533f*ax + 0.3573570174f*ay + 0.0032861118f*az;
@@ -10023,7 +10311,8 @@ __DEVICE__ float3 skn_key(__TEXTURE__ tR, __TEXTURE__ tG, __TEXTURE__ tB, int X,
     const float3 tc = SKN_TAP_AT(X, Y);
     acc_m += tc.x; sum_w += 1.0f;
 
-    #define SKN_KTAP(FX, FY, WB) {                                                \
+    #define SKN_KTAP(FX, FY, WB) {                   )NODEONE"
+R"NODEONE(                             \
         int _x = X + skn_iround(FX); int _y = Y + skn_iround(FY);                 \
         _x = _x < 0 ? 0 : (_x > W - 1 ? W - 1 : _x);                              \
         _y = _y < 0 ? 0 : (_y > H - 1 ? H - 1 : _y);                              \
@@ -10085,8 +10374,7 @@ __DEVICE__ float3 skn_key(__TEXTURE__ tR, __TEXTURE__ tG, __TEXTURE__ tB, int X,
 
 
 __DEVICE__ float3 skn_matte_ramp(float t) {
-    float u  = _clampf(t, 0.0f,)NODEONE"
-R"NODEONE( 1.0f);
+    float u  = _clampf(t, 0.0f, 1.0f);
     float bg = 4.0f * u * (1.0f - u);
     return make_float3(0.050f + 0.950f * u + 0.10f * bg,
                        0.080f + 0.740f * u - 0.06f * bg,
@@ -10194,6 +10482,19 @@ __DEVICE__ float3 skn_survey(__TEXTURE__ tR, __TEXTURE__ tG, __TEXTURE__ tB, int
 }
 
 
+__DEVICE__ float skn_ckE(int ckm) {
+    return (ckm == 1) ? 0.85f : (ckm == 2) ? 0.55f : (ckm == 3) ? 0.45f : 1.00f;
+}
+
+
+#ifdef NODEONE_SKIN_FEAT
+#define SKN_SURVEY(tR, tG, tB, W, H, tf, tdw, ckm) make_float3(nodeone_skin_feat(tR, 0, 0, 0).z, \
+        nodeone_skin_feat(tR, 1, 0, 0).z, nodeone_skin_feat(tR, 2, 0, 0).z)
+#else
+#define SKN_SURVEY(tR, tG, tB, W, H, tf, tdw, ckm) skn_survey(tR, tG, tB, W, H, tf, tdw, skn_ckE(ckm))
+#endif
+
+
 
 __DEVICE__ float3 skn_probe709_g(float3 c, float3 g) {
     float ap1_r = 0.603141865f*c.x + 0.326348821f*c.y + 0.048032249f*c.z;
@@ -10257,7 +10558,8 @@ __DEVICE__ float off_soft_top(float c) {
   if (c <= 0.85f) return c;
   return 0.85f + 0.135f*(1.0f - _expf(-(c - 0.85f)/0.135f));
 }
-__DEVICE__ float3 off_look_gain(float3 L, float3 D, float t) {
+__DEVICE__ float3 off_look_gain(fl)NODEONE"
+R"NODEONE(oat3 L, float3 D, float t) {
   const dctl_float3x3 m = off_inv3x3(matrix_p3_to_rec709_d65);
   
   
@@ -10313,8 +10615,7 @@ __CONSTANT__ float OFF_INV17[14739] = {
   0.28669f, -0.15000f, 0.57317f, -0.03279f, 0.13000f, -0.06559f, -0.03280f, 0.12110f, 0.10373f, -0.11812f, 0.10900f, 0.19245f,
   -0.15000f, 0.12177f, 0.24405f, -0.15000f, 0.13989f, 0.28222f, -0.10929f, 0.16035f, 0.31114f, -0.09900f, 0.17631f, 0.33771f,
   -0.09026f, 0.18876f, 0.36292f, -0.15000f, 0.19329f, 0.38856f, -0.14488f, 0.19611f, 0.41293f, -0.15000f, 0.18402f, 0.43832f,
-  -0.15000f, 0.12179f, 0.46515f, -0.15000f, -0.14944f, 0.49224f, -0.14137f)NODEONE"
-R"NODEONE(, -0.14937f, 0.51430f, 0.10174f, -0.15000f, 0.53456f,
+  -0.15000f, 0.12179f, 0.46515f, -0.15000f, -0.14944f, 0.49224f, -0.14137f, -0.14937f, 0.51430f, 0.10174f, -0.15000f, 0.53456f,
   0.22584f, -0.15000f, 0.54991f, 0.28848f, -0.15000f, 0.57530f, -0.00946f, 0.20842f, -0.11101f, 0.01573f, 0.20138f, 0.10148f,
   -0.00996f, 0.19880f, 0.18065f, -0.08612f, 0.19100f, 0.23997f, -0.14949f, 0.19015f, 0.28029f, -0.15000f, 0.19634f, 0.31171f,
   -0.15000f, 0.20557f, 0.33862f, -0.14747f, 0.21760f, 0.36262f, -0.13610f, 0.22799f, 0.38631f, -0.12362f, 0.23533f, 0.41020f,
@@ -10384,7 +10685,8 @@ R"NODEONE(, -0.14937f, 0.51430f, 0.10174f, -0.15000f, 0.53456f,
   0.09900f, -0.11455f, 0.36771f, 0.12536f, -0.10643f, 0.39102f, 0.15315f, -0.10441f, 0.41399f, 0.18142f, -0.10695f, 0.43676f,
   0.20921f, -0.10861f, 0.45907f, 0.23243f, -0.15000f, 0.48111f, 0.25414f, -0.15000f, 0.50387f, 0.26267f, -0.15000f, 0.52134f,
   0.28400f, -0.15000f, 0.54173f, 0.29579f, -0.15000f, 0.57271f, 0.10471f, 0.11594f, -0.06159f, 0.09896f, 0.09896f, 0.09896f,
-  0.09515f, 0.10594f, 0.17882f, 0.10944f, 0.12640f, 0.22673f, 0.13131f, 0.15054f, 0.26244f, 0.15290f, 0.17265f, 0.29337f,
+  0.09515f, 0.10594f, 0.17882f, 0.10944f, 0.12640f, 0.22673f, 0.13131f, 0.15054f, 0.26244f, 0.15290f)NODEONE"
+R"NODEONE(, 0.17265f, 0.29337f,
   0.17151f, 0.19057f, 0.32147f, 0.18751f, 0.20430f, 0.34811f, 0.20176f, 0.21372f, 0.37390f, 0.21517f, 0.21818f, 0.39921f,
   0.22841f, 0.21547f, 0.42442f, 0.24163f, 0.19893f, 0.44995f, 0.25413f, 0.14058f, 0.47646f, 0.26460f, -0.15000f, 0.50416f,
   0.27516f, -0.15000f, 0.52612f, 0.28985f, -0.15000f, 0.54588f, 0.29527f, -0.15000f, 0.57482f, 0.12621f, 0.19946f, -0.05348f,
@@ -10411,8 +10713,7 @@ R"NODEONE(, -0.14937f, 0.51430f, 0.10174f, -0.15000f, 0.53456f,
   0.31095f, 0.34349f, 0.50065f, 0.31808f, 0.32699f, 0.52959f, 0.31362f, 0.25095f, 0.56291f, 0.28556f, -0.15000f, 0.59088f,
   0.26364f, 0.37602f, -0.11684f, 0.26904f, 0.35539f, 0.22859f, 0.27027f, 0.35285f, 0.24763f, 0.27212f, 0.35191f, 0.26688f,
   0.27415f, 0.35115f, 0.28787f, 0.27610f, 0.35090f, 0.30867f, 0.27842f, 0.35207f, 0.32941f, 0.28158f, 0.35461f, 0.35155f,
-  0.28503f, 0.35803f, )NODEONE"
-R"NODEONE(0.37579f, 0.28932f, 0.36179f, 0.40086f, 0.29483f, 0.36554f, 0.42595f, 0.30167f, 0.36869f, 0.45113f,
+  0.28503f, 0.35803f, 0.37579f, 0.28932f, 0.36179f, 0.40086f, 0.29483f, 0.36554f, 0.42595f, 0.30167f, 0.36869f, 0.45113f,
   0.30971f, 0.37035f, 0.47680f, 0.31845f, 0.36871f, 0.50361f, 0.32546f, 0.35860f, 0.53261f, 0.32273f, 0.31708f, 0.56585f,
   0.26739f, -0.15000f, 0.59762f, 0.28573f, 0.40205f, -0.13039f, 0.28980f, 0.38204f, 0.24932f, 0.29026f, 0.37923f, 0.26598f,
   0.29163f, 0.37862f, 0.28184f, 0.29319f, 0.37823f, 0.29991f, 0.29455f, 0.37784f, 0.31892f, 0.29589f, 0.37816f, 0.33811f,
@@ -10483,7 +10784,8 @@ R"NODEONE(0.37579f, 0.28932f, 0.36179f, 0.40086f, 0.29483f, 0.36554f, 0.42595f, 
   0.28091f, 0.33269f, 0.37221f, 0.28770f, 0.33698f, 0.39665f, 0.29580f, 0.34106f, 0.42083f, 0.30531f, 0.34441f, 0.44518f,
   0.31613f, 0.34595f, 0.47016f, 0.32703f, 0.34266f, 0.49645f, 0.33791f, 0.32860f, 0.52476f, 0.34514f, 0.27424f, 0.55660f,
   0.33896f, -0.15000f, 0.58438f, 0.27499f, 0.37311f, -0.08324f, 0.27929f, 0.35376f, 0.22954f, 0.28076f, 0.35200f, 0.24883f,
-  0.28233f, 0.35034f, 0.26791f, 0.28377f, 0.34929f, 0.28811f, 0.28527f, 0.34899f, 0.30842f, 0.28732f, 0.35018f, 0.32878f,
+  0.28233f, 0.35034f, 0.26791f, 0.28377f, 0.34929f, 0.288)NODEONE"
+R"NODEONE(11f, 0.28527f, 0.34899f, 0.30842f, 0.28732f, 0.35018f, 0.32878f,
   0.29057f, 0.35272f, 0.35055f, 0.29475f, 0.35611f, 0.37430f, 0.30006f, 0.35984f, 0.39878f, 0.30662f, 0.36355f, 0.42329f,
   0.31454f, 0.36672f, 0.44795f, 0.32382f, 0.36849f, 0.47319f, 0.33427f, 0.36722f, 0.49956f, 0.34416f, 0.35802f, 0.52799f,
   0.35119f, 0.32485f, 0.55990f, 0.34251f, 0.16176f, 0.58894f, 0.29622f, 0.39834f, -0.08626f, 0.29869f, 0.37940f, 0.24885f,
@@ -10509,8 +10811,7 @@ R"NODEONE(0.37579f, 0.28932f, 0.36179f, 0.40086f, 0.29483f, 0.36554f, 0.42595f, 
   0.36648f, 0.48996f, 0.45552f, 0.36550f, 0.49309f, 0.47639f, 0.36462f, 0.49676f, 0.50005f, 0.36345f, 0.50040f, 0.52721f,
   0.36243f, 0.50311f, 0.55808f, 0.35806f, 0.50329f, 0.59342f, 0.33746f, 0.49806f, 0.62542f, 0.39475f, 0.54522f, -0.10680f,
   0.39150f, 0.51935f, 0.34166f, 0.38887f, 0.51474f, 0.35688f, 0.38763f, 0.51331f, 0.36708f, 0.38706f, 0.51341f, 0.37763f,
-  0.38643f, 0.51390f, 0.38954f, 0.38554f, 0.51475f, 0.40328f, 0.38420f, 0.51574f, 0.41851f, 0.38234f, 0.51684f, 0.)NODEONE"
-R"NODEONE(43478f,
+  0.38643f, 0.51390f, 0.38954f, 0.38554f, 0.51475f, 0.40328f, 0.38420f, 0.51574f, 0.41851f, 0.38234f, 0.51684f, 0.43478f,
   0.38005f, 0.51825f, 0.45193f, 0.37742f, 0.52026f, 0.47014f, 0.37442f, 0.52314f, 0.48991f, 0.37082f, 0.52690f, 0.51206f,
   0.36600f, 0.53131f, 0.53765f, 0.35850f, 0.53586f, 0.56789f, 0.34282f, 0.53958f, 0.60413f, 0.29458f, 0.53997f, 0.63797f,
   0.38244f, 0.58821f, -0.15000f, 0.40469f, 0.55690f, 0.35339f, 0.40270f, 0.55054f, 0.37444f, 0.40114f, 0.54763f, 0.38598f,
@@ -10582,7 +10883,8 @@ R"NODEONE(43478f,
   0.37602f, 0.48732f, 0.43596f, 0.37503f, 0.48953f, 0.45486f, 0.37438f, 0.49250f, 0.47564f, 0.37416f, 0.49590f, 0.49913f,
   0.37424f, 0.49907f, 0.52601f, 0.37544f, 0.50108f, 0.55635f, 0.37602f, 0.50044f, 0.59071f, 0.36852f, 0.49505f, 0.62141f,
   0.40767f, 0.53900f, -0.10376f, 0.39936f, 0.51637f, 0.33767f, 0.39741f, 0.51325f, 0.35429f, 0.39726f, 0.51346f, 0.36599f,
-  0.39676f, 0.51377f, 0.37667f, 0.39603f, 0.51415f, 0.38851f, 0.39496f, 0.51467f, 0.40202f, 0.39347f, 0.51534f, 0.41706f,
+  0.39676f, 0.51377f, 0.37667f, )NODEONE"
+R"NODEONE(0.39603f, 0.51415f, 0.38851f, 0.39496f, 0.51467f, 0.40202f, 0.39347f, 0.51534f, 0.41706f,
   0.39157f, 0.51624f, 0.43328f, 0.38935f, 0.51753f, 0.45045f, 0.38694f, 0.51944f, 0.46868f, 0.38440f, 0.52217f, 0.48842f,
   0.38163f, 0.52573f, 0.51047f, 0.37835f, 0.52981f, 0.53587f, 0.37397f, 0.53377f, 0.56575f, 0.36643f, 0.53658f, 0.60123f,
   0.34565f, 0.53633f, 0.63378f, 0.41341f, 0.57876f, -0.14588f, 0.41601f, 0.55237f, 0.34972f, 0.41325f, 0.54669f, 0.37067f,
@@ -10608,8 +10910,7 @@ R"NODEONE(43478f,
   0.29586f, 0.21473f, 0.44377f, 0.30952f, 0.17904f, 0.46926f, 0.32427f, -0.00609f, 0.49619f, 0.33790f, -0.14923f, 0.52016f,
   0.34724f, -0.15000f, 0.54117f, 0.37030f, -0.15000f, 0.56677f, 0.26965f, 0.15706f, -0.14623f, 0.25475f, 0.18243f, 0.13376f,
   0.25039f, 0.19175f, 0.18882f, 0.24725f, 0.19815f, 0.22753f, 0.24818f, 0.20503f, 0.25666f, 0.25165f, 0.21593f, 0.28632f,
-  0.25612f, 0.22736f, 0.31479f, 0.26207f, 0.23836f, 0)NODEONE"
-R"NODEONE(.34139f, 0.26966f, 0.24817f, 0.36676f, 0.27879f, 0.25594f, 0.39147f,
+  0.25612f, 0.22736f, 0.31479f, 0.26207f, 0.23836f, 0.34139f, 0.26966f, 0.24817f, 0.36676f, 0.27879f, 0.25594f, 0.39147f,
   0.28940f, 0.26066f, 0.41595f, 0.30141f, 0.26045f, 0.44053f, 0.31465f, 0.25096f, 0.46557f, 0.32885f, 0.21826f, 0.49179f,
   0.34313f, 0.03224f, 0.52018f, 0.35267f, -0.15000f, 0.54454f, 0.37159f, -0.15000f, 0.56923f, 0.26977f, 0.23124f, -0.14269f,
   0.25759f, 0.22961f, 0.15636f, 0.25527f, 0.23027f, 0.19621f, 0.25372f, 0.23183f, 0.23111f, 0.25426f, 0.23468f, 0.25951f,
@@ -10680,7 +10981,8 @@ R"NODEONE(.34139f, 0.26966f, 0.24817f, 0.36676f, 0.27879f, 0.25594f, 0.39147f,
   0.27863f, 0.21055f, 0.31314f, 0.28227f, 0.22006f, 0.34077f, 0.28715f, 0.22726f, 0.36745f, 0.29373f, 0.23114f, 0.39317f,
   0.30219f, 0.22968f, 0.41836f, 0.31263f, 0.21837f, 0.44348f, 0.32495f, 0.18304f, 0.46913f, 0.33887f, 0.00762f, 0.49608f,
   0.35153f, -0.15000f, 0.52092f, 0.35920f, -0.15000f, 0.54112f, 0.38404f, -0.15000f, 0.56788f, 0.29886f, 0.15303f, -0.15000f,
-  0.28405f, 0.18650f, 0.14341f, 0.28058f, 0.19707f, 0.19251f, 0.27730f, 0.20725f, 0.23315f, 0.27555f, 0.21454f, 0.26145f,
+  0.28405f, 0.18650f, 0.14341f, 0.28058f, 0.19707f, 0.19251f, 0.27730f, 0.20725f, 0.23315f, 0.27555f)NODEONE"
+R"NODEONE(, 0.21454f, 0.26145f,
   0.27712f, 0.22290f, 0.28634f, 0.28053f, 0.23295f, 0.31278f, 0.28478f, 0.24290f, 0.33960f, 0.29031f, 0.25182f, 0.36562f,
   0.29741f, 0.25894f, 0.39091f, 0.30618f, 0.26313f, 0.41577f, 0.31661f, 0.26242f, 0.44054f, 0.32863f, 0.25246f, 0.46571f,
   0.34204f, 0.21934f, 0.49196f, 0.35620f, 0.03652f, 0.52028f, 0.36484f, -0.15000f, 0.54420f, 0.38520f, -0.15000f, 0.57020f,
@@ -10707,8 +11009,7 @@ R"NODEONE(.34139f, 0.26966f, 0.24817f, 0.36676f, 0.27879f, 0.25594f, 0.39147f,
   0.35432f, 0.36853f, 0.47379f, 0.36461f, 0.36592f, 0.49988f, 0.37619f, 0.35545f, 0.52765f, 0.38816f, 0.32217f, 0.55845f,
   0.39447f, 0.20425f, 0.58560f, 0.33346f, 0.39343f, -0.00662f, 0.33043f, 0.37691f, 0.25243f, 0.33097f, 0.37578f, 0.26906f,
   0.33157f, 0.37486f, 0.28398f, 0.33234f, 0.37411f, 0.30088f, 0.33314f, 0.37402f, 0.31916f, 0.33360f, 0.37494f, 0.33822f,
-  0.33416f, 0.37676f, 0.3580)NODEONE"
-R"NODEONE(3f, 0.33629f, 0.37970f, 0.37959f, 0.34038f, 0.38331f, 0.40320f, 0.34607f, 0.38700f, 0.42765f,
+  0.33416f, 0.37676f, 0.35803f, 0.33629f, 0.37970f, 0.37959f, 0.34038f, 0.38331f, 0.40320f, 0.34607f, 0.38700f, 0.42765f,
   0.35301f, 0.39010f, 0.45248f, 0.36124f, 0.39174f, 0.47783f, 0.37084f, 0.39060f, 0.50413f, 0.38148f, 0.38347f, 0.53216f,
   0.39272f, 0.36108f, 0.56322f, 0.39898f, 0.30169f, 0.59061f, 0.34939f, 0.41918f, -0.05855f, 0.34564f, 0.40292f, 0.26897f,
   0.34619f, 0.40203f, 0.28504f, 0.34677f, 0.40145f, 0.29837f, 0.34745f, 0.40097f, 0.31332f, 0.34812f, 0.40083f, 0.33006f,
@@ -10779,7 +11080,8 @@ R"NODEONE(3f, 0.33629f, 0.37970f, 0.37959f, 0.34038f, 0.38331f, 0.40320f, 0.3460
   0.33597f, 0.35203f, 0.35241f, 0.33929f, 0.35605f, 0.37627f, 0.34423f, 0.36043f, 0.40034f, 0.35040f, 0.36455f, 0.42460f,
   0.35772f, 0.36762f, 0.44922f, 0.36622f, 0.36851f, 0.47444f, 0.37616f, 0.36544f, 0.50066f, 0.38760f, 0.35407f, 0.52858f,
   0.39999f, 0.31837f, 0.55955f, 0.40776f, 0.18512f, 0.58683f, 0.34889f, 0.39224f, -0.10810f, 0.34391f, 0.37610f, 0.25402f,
-  0.34420f, 0.37509f, 0.27026f, 0.34464f, 0.37434f, 0.28465f, 0.34532f, 0.37377f, 0.30096f, 0.34625f, 0.37390f, 0.31888f,
+  0.34420f, 0.37509f, 0.27026f, 0.34464f, 0.37434f, 0.28465f, 0.34532)NODEONE"
+R"NODEONE(f, 0.37377f, 0.30096f, 0.34625f, 0.37390f, 0.31888f,
   0.34708f, 0.37510f, 0.33810f, 0.34746f, 0.37702f, 0.35843f, 0.34896f, 0.37987f, 0.38027f, 0.35276f, 0.38352f, 0.40405f,
   0.35822f, 0.38724f, 0.42845f, 0.36489f, 0.39031f, 0.45325f, 0.37280f, 0.39180f, 0.47864f, 0.38196f, 0.39015f, 0.50507f,
   0.39258f, 0.38226f, 0.53323f, 0.40433f, 0.35811f, 0.56446f, 0.41198f, 0.29328f, 0.59199f, 0.36286f, 0.41756f, -0.09085f,
@@ -10806,8 +11108,7 @@ R"NODEONE(3f, 0.33629f, 0.37970f, 0.37959f, 0.34038f, 0.38331f, 0.40320f, 0.3460
   0.40881f, 0.53351f, 0.53943f, 0.40799f, 0.53654f, 0.57058f, 0.40856f, 0.53743f, 0.60713f, -0.15000f, 0.49219f, 0.70076f,
   0.45582f, 0.56780f, -0.15000f, 0.44408f, 0.54994f, 0.33559f, 0.44168f, 0.54759f, 0.35978f, 0.44135f, 0.54840f, 0.37435f,
   0.44090f, 0.54922f, 0.38707f, 0.44024f, 0.55016f, 0.40029f, 0.43913f, 0.55132f, 0.41480f, 0.43734f, 0.55273f, 0.43079f,
-  0)NODEONE"
-R"NODEONE(.43484f, 0.55428f, 0.44817f, 0.43162f, 0.55599f, 0.46658f, 0.42778f, 0.55798f, 0.48585f, 0.42345f, 0.56054f, 0.50621f,
+  0.43484f, 0.55428f, 0.44817f, 0.43162f, 0.55599f, 0.46658f, 0.42778f, 0.55798f, 0.48585f, 0.42345f, 0.56054f, 0.50621f,
   0.41864f, 0.56399f, 0.52833f, 0.41305f, 0.56845f, 0.55343f, 0.40592f, 0.57361f, 0.58329f, 0.39495f, 0.57875f, 0.62031f,
   0.37259f, 0.58182f, 0.65573f, 0.46083f, 0.61168f, -0.15000f, 0.46115f, 0.59515f, 0.30633f, 0.45871f, 0.58910f, 0.36141f,
   0.45809f, 0.58974f, 0.38330f, 0.45731f, 0.59040f, 0.40000f, 0.45617f, 0.59117f, 0.41565f, 0.45437f, 0.59212f, 0.43177f,
@@ -10878,7 +11179,8 @@ R"NODEONE(.43484f, 0.55428f, 0.44817f, 0.43162f, 0.55599f, 0.46658f, 0.42778f, 0
   0.43195f, 0.52133f, 0.43059f, 0.42981f, 0.52339f, 0.44969f, 0.42724f, 0.52561f, 0.46964f, 0.42466f, 0.52830f, 0.49077f,
   0.42244f, 0.53166f, 0.51408f, 0.42091f, 0.53522f, 0.54104f, 0.42088f, 0.53775f, 0.57285f, 0.42333f, 0.53771f, 0.60996f,
   -0.14999f, 0.46914f, 0.70991f, 0.46758f, 0.56473f, -0.15000f, 0.45539f, 0.55007f, 0.32801f, 0.45270f, 0.54764f, 0.35373f,
-  0.45252f, 0.54869f, 0.36894f, 0.45223f, 0.54975f, 0.38218f, 0.45175f, 0.55100f, 0.39594f, 0.45093f, 0.55250f, 0.41120f,
+  0.45252f, 0.54869f, 0.36894f, 0.45223f, 0)NODEONE"
+R"NODEONE(.54975f, 0.38218f, 0.45175f, 0.55100f, 0.39594f, 0.45093f, 0.55250f, 0.41120f,
   0.44954f, 0.55429f, 0.42802f, 0.44728f, 0.55630f, 0.44614f, 0.44417f, 0.55839f, 0.46541f, 0.44030f, 0.56061f, 0.48551f,
   0.43591f, 0.56320f, 0.50656f, 0.43113f, 0.56658f, 0.52925f, 0.42586f, 0.57091f, 0.55487f, 0.41974f, 0.57582f, 0.58535f,
   0.41180f, 0.58038f, 0.62320f, 0.39690f, 0.58269f, 0.65931f, 0.48004f, 0.60792f, -0.15000f, 0.47519f, 0.59440f, 0.29718f,
@@ -10904,8 +11206,7 @@ R"NODEONE(.43484f, 0.55428f, 0.44817f, 0.43162f, 0.55599f, 0.46658f, 0.42778f, 0
   0.36377f, 0.27245f, 0.41435f, 0.37056f, 0.26951f, 0.44016f, 0.37910f, 0.25619f, 0.46647f, 0.38955f, 0.21564f, 0.49374f,
   0.40199f, -0.05926f, 0.52289f, 0.41397f, -0.15000f, 0.55201f, 0.42020f, -0.15000f, 0.57194f, 0.37265f, 0.21739f, -0.14552f,
   0.36064f, 0.24277f, 0.18883f, 0.35897f, 0.24907f, 0.22423f, 0.35739f, 0.25486f, 0.25253f, 0.35589f, 0.26001f, 0.27884f,
-  0.35418f, 0.26533f, 0.30293f, 0.35296f, 0.27015f, 0.32422f,)NODEONE"
-R"NODEONE( 0.35326f, 0.27521f, 0.34453f, 0.35563f, 0.28114f, 0.36594f,
+  0.35418f, 0.26533f, 0.30293f, 0.35296f, 0.27015f, 0.32422f, 0.35326f, 0.27521f, 0.34453f, 0.35563f, 0.28114f, 0.36594f,
   0.35962f, 0.28657f, 0.38942f, 0.36493f, 0.29042f, 0.41429f, 0.37172f, 0.29073f, 0.43978f, 0.38020f, 0.28433f, 0.46582f,
   0.39053f, 0.26309f, 0.49282f, 0.40275f, 0.18865f, 0.52160f, 0.41578f, -0.15000f, 0.55240f, 0.42380f, -0.15000f, 0.57518f,
   0.37398f, 0.26045f, -0.12398f, 0.36181f, 0.27420f, 0.20409f, 0.36044f, 0.27755f, 0.23387f, 0.35916f, 0.28075f, 0.25864f,
@@ -10976,7 +11277,8 @@ R"NODEONE( 0.35326f, 0.27521f, 0.34453f, 0.35563f, 0.28114f, 0.36594f,
   0.37878f, 0.24586f, 0.30515f, 0.37713f, 0.25382f, 0.32819f, 0.37622f, 0.26094f, 0.34908f, 0.37699f, 0.26741f, 0.36960f,
   0.37980f, 0.27286f, 0.39138f, 0.38429f, 0.27472f, 0.41518f, 0.39025f, 0.27111f, 0.44054f, 0.39793f, 0.25608f, 0.46700f,
   0.40756f, 0.21009f, 0.49463f, 0.41941f, -0.13837f, 0.52421f, 0.43068f, -0.15000f, 0.55305f, 0.43660f, -0.15000f, 0.57339f,
-  0.39526f, 0.22405f, -0.13650f, 0.38448f, 0.24821f, 0.19785f, 0.38290f, 0.25466f, 0.23355f, 0.38162f, 0.26001f, 0.25940f,
+  0.39526f, 0.22405f, -0.13650f, 0.38448f, 0.24821f, 0.19785f, 0.38290f, 0.25466f, 0.23355f, 0.38162f, )NODEONE"
+R"NODEONE(0.26001f, 0.25940f,
   0.38065f, 0.26455f, 0.28379f, 0.37927f, 0.26970f, 0.30766f, 0.37783f, 0.27478f, 0.32958f, 0.37701f, 0.27959f, 0.34986f,
   0.37774f, 0.28459f, 0.37001f, 0.38047f, 0.28966f, 0.39151f, 0.38491f, 0.29282f, 0.41506f, 0.39090f, 0.29246f, 0.44022f,
   0.39858f, 0.28474f, 0.46646f, 0.40814f, 0.26032f, 0.49387f, 0.41976f, 0.17071f, 0.52310f, 0.43233f, -0.15000f, 0.55381f,
@@ -11003,8 +11305,7 @@ R"NODEONE( 0.35326f, 0.27521f, 0.34453f, 0.35563f, 0.28114f, 0.36594f,
   0.41015f, 0.39109f, 0.45581f, 0.41684f, 0.39158f, 0.48174f, 0.42492f, 0.38775f, 0.50887f, 0.43480f, 0.37545f, 0.53784f,
   0.44697f, 0.34008f, 0.56998f, 0.45730f, 0.22483f, 0.59833f, 0.41044f, 0.41251f, -0.15000f, 0.40253f, 0.40181f, 0.27348f,
   0.40241f, 0.40126f, 0.28951f, 0.40277f, 0.40123f, 0.30193f, 0.40333f, 0.40135f, 0.31536f, 0.40423f, 0.40178f, 0.33066f,
-  0.40553f, 0.40275f, 0.34755f)NODEONE"
-R"NODEONE(, 0.40715f, 0.40440f, 0.36600f, 0.40863f, 0.40673f, 0.38661f, 0.40975f, 0.40975f, 0.40975f,
+  0.40553f, 0.40275f, 0.34755f, 0.40715f, 0.40440f, 0.36600f, 0.40863f, 0.40673f, 0.38661f, 0.40975f, 0.40975f, 0.40975f,
   0.41235f, 0.41294f, 0.43524f, 0.41676f, 0.41528f, 0.46114f, 0.42282f, 0.41619f, 0.48740f, 0.43026f, 0.41379f, 0.51480f,
   0.43948f, 0.40496f, 0.54405f, 0.45110f, 0.38053f, 0.57654f, 0.46119f, 0.32009f, 0.60530f, 0.42072f, 0.43805f, -0.15000f,
   0.41329f, 0.42751f, 0.28400f, 0.41307f, 0.42684f, 0.30012f, 0.41352f, 0.42695f, 0.31215f, 0.41413f, 0.42722f, 0.32480f,
@@ -11075,7 +11376,8 @@ R"NODEONE(, 0.40715f, 0.40440f, 0.36600f, 0.40863f, 0.40673f, 0.38661f, 0.40975f
   0.41909f, 0.38260f, 0.34757f, 0.42061f, 0.38397f, 0.36662f, 0.42208f, 0.38545f, 0.38688f, 0.42276f, 0.38712f, 0.40836f,
   0.42423f, 0.38949f, 0.43142f, 0.42841f, 0.39161f, 0.45651f, 0.43454f, 0.39153f, 0.48280f, 0.44228f, 0.38649f, 0.51039f,
   0.45191f, 0.37142f, 0.53990f, 0.46412f, 0.32782f, 0.57263f, 0.47510f, 0.13730f, 0.60152f, 0.42996f, 0.41198f, -0.14189f,
-  0.42196f, 0.40352f, 0.27603f, 0.42174f, 0.40310f, 0.29301f, 0.42214f, 0.40327f, 0.30570f, 0.42273f, 0.40357f, 0.31906f,
+  0.42196f, 0.40352f, 0.27603f, 0.42174f, 0.40310f, 0.29301f, 0.42214f, 0.)NODEONE"
+R"NODEONE(40327f, 0.30570f, 0.42273f, 0.40357f, 0.31906f,
   0.42364f, 0.40415f, 0.33427f, 0.42499f, 0.40514f, 0.35112f, 0.42678f, 0.40664f, 0.36939f, 0.42878f, 0.40866f, 0.38940f,
   0.43026f, 0.41109f, 0.41163f, 0.43121f, 0.41380f, 0.43561f, 0.43481f, 0.41582f, 0.46174f, 0.44039f, 0.41621f, 0.48855f,
   0.44758f, 0.41280f, 0.51646f, 0.45663f, 0.40175f, 0.54627f, 0.46837f, 0.37178f, 0.57936f, 0.47921f, 0.29107f, 0.60868f,
@@ -11102,8 +11404,7 @@ R"NODEONE(, 0.40715f, 0.40440f, 0.36600f, 0.40863f, 0.40673f, 0.38661f, 0.40975f
   0.48199f, 0.57884f, 0.53134f, 0.47656f, 0.58241f, 0.56023f, 0.47218f, 0.58570f, 0.59429f, 0.47193f, 0.58633f, 0.63641f,
   -0.14999f, 0.52877f, 0.75588f, 0.52155f, 0.59209f, -0.15000f, 0.51773f, 0.58979f, 0.22734f, 0.51366f, 0.58655f, 0.30317f,
   0.51412f, 0.58872f, 0.33118f, 0.51448f, 0.59089f, 0.35347f, 0.51477f, 0.59336f, 0.37426f, 0.51492f, 0.59642f, 0.39548f,
-  0.5147)NODEONE"
-R"NODEONE(5f, 0.60019f, 0.41805f, 0.51389f, 0.60469f, 0.44227f, 0.51182f, 0.60968f, 0.46810f, 0.50787f, 0.61467f, 0.49512f,
+  0.51475f, 0.60019f, 0.41805f, 0.51389f, 0.60469f, 0.44227f, 0.51182f, 0.60968f, 0.46810f, 0.50787f, 0.61467f, 0.49512f,
   0.50170f, 0.61915f, 0.52280f, 0.49365f, 0.62312f, 0.55085f, 0.48422f, 0.62749f, 0.58016f, 0.47302f, 0.63332f, 0.61333f,
   0.45746f, 0.64096f, 0.65512f, 0.43140f, 0.64811f, 0.69821f, 0.53780f, 0.62832f, -0.15000f, 0.53594f, 0.62888f, -0.15000f,
   0.53436f, 0.62858f, -0.08730f, 0.53433f, 0.63084f, 0.22426f, 0.53430f, 0.63333f, 0.29275f, 0.53407f, 0.63607f, 0.33786f,
@@ -11174,7 +11475,8 @@ R"NODEONE(5f, 0.60019f, 0.41805f, 0.51389f, 0.60469f, 0.44227f, 0.51182f, 0.6096
   0.51058f, 0.55668f, 0.40061f, 0.51200f, 0.56120f, 0.42179f, 0.51309f, 0.56682f, 0.44520f, 0.51305f, 0.57335f, 0.47128f,
   0.51066f, 0.57977f, 0.50004f, 0.50554f, 0.58454f, 0.53024f, 0.49957f, 0.58793f, 0.56169f, 0.49507f, 0.59030f, 0.59814f,
   0.49684f, 0.58803f, 0.64289f, -0.15000f, 0.43874f, 0.77404f, 0.53442f, 0.58858f, -0.15000f, 0.53191f, 0.58754f, 0.17683f,
-  0.52831f, 0.58494f, 0.27703f, 0.52916f, 0.58721f, 0.30840f, 0.52998f, 0.58952f, 0.33278f, 0.53083f, 0.59219f, 0.35562f,
+  0.52831f, 0.58494f, 0.27703f, 0.52916f, 0.58721f, )NODEONE"
+R"NODEONE(0.30840f, 0.52998f, 0.58952f, 0.33278f, 0.53083f, 0.59219f, 0.35562f,
   0.53175f, 0.59553f, 0.37852f, 0.53267f, 0.59981f, 0.40239f, 0.53332f, 0.60517f, 0.42781f, 0.53318f, 0.61162f, 0.45521f,
   0.53136f, 0.61873f, 0.48482f, 0.52676f, 0.62555f, 0.51625f, 0.51900f, 0.63107f, 0.54842f, 0.50915f, 0.63566f, 0.58108f,
   0.49813f, 0.64096f, 0.61674f, 0.48567f, 0.64752f, 0.66118f, 0.47124f, 0.65295f, 0.70711f, 0.55153f, 0.62143f, -0.15000f,
@@ -11200,8 +11502,7 @@ R"NODEONE(5f, 0.60019f, 0.41805f, 0.51389f, 0.60469f, 0.44227f, 0.51182f, 0.6096
   0.45322f, 0.28630f, 0.41045f, 0.45386f, 0.28639f, 0.43029f, 0.45633f, 0.28242f, 0.45152f, 0.46110f, 0.26767f, 0.47506f,
   0.46829f, 0.21715f, 0.50153f, 0.47803f, -0.15000f, 0.53112f, 0.48683f, -0.15000f, 0.55974f, 0.49338f, -0.15000f, 0.58541f,
   0.47123f, 0.27213f, -0.15000f, 0.46039f, 0.28978f, 0.24146f, 0.45773f, 0.29371f, 0.27498f, 0.45709f, 0.29671f, 0.29543f,
-  0.45684f, 0.29870f, 0.31356f, 0.45650f, 0.30084f, 0.33268f, 0.45603f, 0)NODEONE"
-R"NODEONE(.30301f, 0.35255f, 0.45546f, 0.30500f, 0.37244f,
+  0.45684f, 0.29870f, 0.31356f, 0.45650f, 0.30084f, 0.33268f, 0.45603f, 0.30301f, 0.35255f, 0.45546f, 0.30500f, 0.37244f,
   0.45486f, 0.30663f, 0.39198f, 0.45451f, 0.30774f, 0.41128f, 0.45509f, 0.30790f, 0.43101f, 0.45742f, 0.30554f, 0.45213f,
   0.46200f, 0.29612f, 0.47553f, 0.46895f, 0.26573f, 0.50181f, 0.47854f, 0.13205f, 0.53128f, 0.48968f, -0.15000f, 0.56261f,
   0.49756f, -0.15000f, 0.58919f, 0.47168f, 0.30766f, -0.14187f, 0.46079f, 0.31692f, 0.25084f, 0.45883f, 0.31905f, 0.28107f,
@@ -11272,7 +11573,8 @@ R"NODEONE(.30301f, 0.35255f, 0.45546f, 0.30500f, 0.37244f,
   0.48322f, 0.26394f, 0.32207f, 0.48310f, 0.26729f, 0.34146f, 0.48300f, 0.27026f, 0.36154f, 0.48269f, 0.27248f, 0.38164f,
   0.48216f, 0.27355f, 0.40130f, 0.48163f, 0.27294f, 0.42058f, 0.48163f, 0.26948f, 0.43996f, 0.48292f, 0.25984f, 0.46027f,
   0.48632f, 0.23337f, 0.48256f, 0.49237f, 0.12821f, 0.50785f, 0.49841f, -0.15000f, 0.53472f, 0.50716f, -0.15000f, 0.56359f,
-  0.51324f, -0.15000f, 0.59090f, 0.50085f, 0.26477f, -0.13793f, 0.48889f, 0.28788f, 0.25394f, 0.48487f, 0.29292f, 0.28900f,
+  0.51324f, -0.15000f, 0.59090f, 0.50085f, 0.26477f, -0.13793f, 0.48889f, 0.28788f, 0.25394f, 0.48487f, 0.)NODEONE"
+R"NODEONE(29292f, 0.28900f,
   0.48426f, 0.29510f, 0.30856f, 0.48405f, 0.29698f, 0.32611f, 0.48379f, 0.29877f, 0.34420f, 0.48347f, 0.30032f, 0.36315f,
   0.48314f, 0.30138f, 0.38252f, 0.48276f, 0.30164f, 0.40182f, 0.48240f, 0.30079f, 0.42095f, 0.48246f, 0.29817f, 0.44026f,
   0.48368f, 0.29184f, 0.46049f, 0.48692f, 0.27589f, 0.48267f, 0.49276f, 0.22786f, 0.50780f, 0.50141f, -0.15000f, 0.53656f,
@@ -11299,8 +11601,7 @@ R"NODEONE(.30301f, 0.35255f, 0.45546f, 0.30500f, 0.37244f,
   0.50463f, 0.41774f, 0.45157f, 0.50574f, 0.41593f, 0.47355f, 0.50744f, 0.41280f, 0.49732f, 0.51187f, 0.40440f, 0.52441f,
   0.51975f, 0.37979f, 0.55566f, 0.53177f, 0.29405f, 0.59172f, 0.54461f, -0.15000f, 0.62398f, 0.50633f, 0.44415f, -0.15000f,
   0.49823f, 0.43879f, 0.29437f, 0.49709f, 0.43790f, 0.31647f, 0.49793f, 0.43848f, 0.33089f, 0.49888f, 0.43908f, 0.34419f,
-  0.50010f, 0.43981f, 0.3585)NODEONE"
-R"NODEONE(3f, 0.50172f, 0.44071f, 0.37457f, 0.50384f, 0.44176f, 0.39226f, 0.50646f, 0.44283f, 0.41138f,
+  0.50010f, 0.43981f, 0.35853f, 0.50172f, 0.44071f, 0.37457f, 0.50384f, 0.44176f, 0.39226f, 0.50646f, 0.44283f, 0.41138f,
   0.50940f, 0.44366f, 0.43188f, 0.51214f, 0.44378f, 0.45370f, 0.51401f, 0.44302f, 0.47700f, 0.51518f, 0.44133f, 0.50194f,
   0.51873f, 0.43570f, 0.53022f, 0.52607f, 0.41739f, 0.56281f, 0.53770f, 0.36292f, 0.60007f, 0.55079f, -0.15000f, 0.63367f,
   0.51060f, 0.46737f, -0.12694f, 0.50343f, 0.46186f, 0.29530f, 0.50235f, 0.46092f, 0.31785f, 0.50330f, 0.46160f, 0.33217f,
@@ -11371,7 +11672,8 @@ R"NODEONE(3f, 0.50172f, 0.44071f, 0.37457f, 0.50384f, 0.44176f, 0.39226f, 0.5064
   0.52556f, 0.42169f, 0.36926f, 0.52692f, 0.42190f, 0.38548f, 0.52862f, 0.42187f, 0.40313f, 0.53035f, 0.42121f, 0.42173f,
   0.53258f, 0.41970f, 0.44148f, 0.53457f, 0.41682f, 0.46209f, 0.53609f, 0.41211f, 0.48359f, 0.53755f, 0.40473f, 0.50647f,
   0.54067f, 0.39067f, 0.53212f, 0.54737f, 0.35349f, 0.56238f, 0.55914f, 0.08755f, 0.59899f, 0.57290f, -0.15000f, 0.63438f,
-  0.53730f, 0.44989f, -0.15000f, 0.52800f, 0.44495f, 0.29917f, 0.52598f, 0.44357f, 0.32491f, 0.52701f, 0.44413f, 0.34084f,
+  0.53730f, 0.44989f, -0.15000f, 0.52800f, 0.4)NODEONE"
+R"NODEONE(4495f, 0.29917f, 0.52598f, 0.44357f, 0.32491f, 0.52701f, 0.44413f, 0.34084f,
   0.52809f, 0.44464f, 0.35481f, 0.52943f, 0.44519f, 0.36935f, 0.53115f, 0.44576f, 0.38539f, 0.53334f, 0.44627f, 0.40304f,
   0.53600f, 0.44653f, 0.42211f, 0.53900f, 0.44618f, 0.44243f, 0.54189f, 0.44460f, 0.46380f, 0.54437f, 0.44137f, 0.48652f,
   0.54602f, 0.43591f, 0.51062f, 0.54845f, 0.42597f, 0.53731f, 0.55444f, 0.40030f, 0.56882f, 0.56587f, 0.30081f, 0.60693f,
@@ -11397,8 +11699,7 @@ R"NODEONE(3f, 0.50172f, 0.44071f, 0.37457f, 0.50384f, 0.44176f, 0.39226f, 0.5064
   0.59063f, 0.59805f, 0.34590f, 0.59423f, 0.60303f, 0.37699f, 0.59868f, 0.60936f, 0.40705f, 0.60404f, 0.61740f, 0.43738f,
   0.61027f, 0.62762f, 0.46942f, 0.61701f, 0.64077f, 0.50545f, 0.62245f, 0.65787f, 0.55019f, 0.61798f, 0.67579f, 0.61266f,
   0.60279f, 0.67663f, 0.68513f, 0.62748f, 0.63449f, 0.81071f, 0.60924f, 0.62482f, -0.15000f, 0.60677f, 0.62269f, -0.15000f,
-  0.60794f, 0.62487f, -0.15000f, 0.60659f, 0.62413f, -0.15000f, 0.59649f, 0.60973f, -0.15000f, 0.6)NODEONE"
-R"NODEONE(0780f, 0.62717f, -0.15000f,
+  0.60794f, 0.62487f, -0.15000f, 0.60659f, 0.62413f, -0.15000f, 0.59649f, 0.60973f, -0.15000f, 0.60780f, 0.62717f, -0.15000f,
   0.61063f, 0.63135f, -0.08402f, 0.61391f, 0.63633f, 0.20201f, 0.63063f, 0.66266f, -0.15000f, 0.64263f, 0.68234f, -0.15000f,
   0.65360f, 0.70196f, 0.18502f, 0.66176f, 0.71994f, 0.35667f, 0.66984f, 0.74406f, 0.45522f, 0.66998f, 0.76874f, 0.55627f,
   0.65388f, 0.82511f, 0.66115f, 0.60843f, 0.75410f, 0.71137f, 0.58006f, 0.76701f, 0.78528f, 0.56834f, -0.15000f, 0.20291f,
@@ -11469,7 +11770,8 @@ R"NODEONE(0780f, 0.62717f, -0.15000f,
   0.60599f, 0.58847f, -0.15000f, 0.60812f, 0.59082f, -0.15000f, 0.61015f, 0.59305f, 0.10963f, 0.61237f, 0.59549f, 0.21131f,
   0.61503f, 0.59841f, 0.27057f, 0.61839f, 0.60208f, 0.31779f, 0.62264f, 0.60672f, 0.35766f, 0.62799f, 0.61255f, 0.39321f,
   0.63464f, 0.61980f, 0.42702f, 0.64282f, 0.62878f, 0.46097f, 0.65279f, 0.63987f, 0.49703f, 0.66476f, 0.65358f, 0.53836f,
-  0.67793f, 0.67000f, 0.59281f, 0.68185f, 0.68186f, 0.68185f, 0.68700f, 0.63468f, 0.77120f, 0.62586f, 0.62008f, -0.15000f,
+  0.67793f, 0.67000f, 0.59281f, 0.68185f, 0.68186f, 0.68185f, 0.68700f, 0.63468f,)NODEONE"
+R"NODEONE( 0.77120f, 0.62586f, 0.62008f, -0.15000f,
   0.62652f, 0.62110f, -0.15000f, 0.62743f, 0.62238f, -0.15000f, 0.62876f, 0.62416f, -0.15000f, 0.63048f, 0.62646f, -0.15000f,
   0.63285f, 0.62952f, -0.15000f, 0.63617f, 0.63368f, -0.15000f, 0.64036f, 0.63886f, -0.15000f, 0.64534f, 0.64509f, 0.08207f,
   0.65136f, 0.65273f, 0.27031f, 0.65884f, 0.66245f, 0.34966f, 0.66810f, 0.67491f, 0.40883f, 0.67954f, 0.69123f, 0.46078f,
@@ -11495,8 +11797,7 @@ R"NODEONE(0780f, 0.62717f, -0.15000f,
   0.58800f, -0.15000f, 0.36154f, 0.58516f, -0.15000f, 0.38274f, 0.58379f, -0.15000f, 0.40419f, 0.58326f, -0.15000f, 0.42459f,
   0.57981f, -0.15000f, 0.44355f, 0.57740f, -0.15000f, 0.46193f, 0.57433f, -0.15000f, 0.47898f, 0.57994f, -0.15000f, 0.50106f,
   0.57953f, -0.15000f, 0.52002f, 0.58056f, -0.15000f, 0.54080f, 0.58364f, -0.15000f, 0.56590f, 0.59378f, -0.15000f, 0.60136f,
-  0.60454f, -0.15000f, 0.63545f, 0.59993f, -)NODEONE"
-R"NODEONE(0.13205f, 0.07534f, 0.59612f, -0.15000f, 0.23685f, 0.59196f, -0.15000f, 0.29525f,
+  0.60454f, -0.15000f, 0.63545f, 0.59993f, -0.13205f, 0.07534f, 0.59612f, -0.15000f, 0.23685f, 0.59196f, -0.15000f, 0.29525f,
   0.58877f, -0.15000f, 0.33701f, 0.58727f, 0.00159f, 0.36523f, 0.58624f, 0.07913f, 0.38704f, 0.58547f, 0.09927f, 0.40695f,
   0.58487f, 0.08763f, 0.42633f, 0.58448f, 0.01436f, 0.44556f, 0.58429f, -0.15000f, 0.46477f, 0.58264f, -0.15000f, 0.48318f,
   0.57904f, -0.15000f, 0.50045f, 0.58349f, -0.15000f, 0.52296f, 0.58482f, -0.15000f, 0.54415f, 0.58836f, -0.15000f, 0.56948f,
@@ -11585,7 +11886,8 @@ __DEVICE__ float off_enc(float x, int tf) {
   if (tf == 5) return (_log2f(_fmaxf(2231.8263090676883f*x + 64.0f, 1.0e-6f)) - 6.0f)*0.9071358748778103f/14.0f + 0.09286412512218964f;
   if (tf == 6) { const float l = x + 0.01f; return l < 0.0f ? l*15.1927f : 0.224282f*_log10f(l*155.975327f + 1.0f); }
   if (tf == 7) return x < 0.01f ? x*5.6f + 0.125f : 0.241514f*_log10f(x + 0.00873f) + 0.598206f;
-  if (tf == 8) return x >= 0.01125f ? (420.0f + _log10f((x + 0.01f)/0.19f)*261.5f)/1023.0f : (x*(171.2102946929f - 95.0f)/0.01125f + 95.0f)/1023.0f;
+  if (tf == 8) )NODEONE"
+R"NODEONE(return x >= 0.01125f ? (420.0f + _log10f((x + 0.01f)/0.19f)*261.5f)/1023.0f : (x*(171.2102946929f - 95.0f)/0.01125f + 95.0f)/1023.0f;
   if (tf == 9) return x >= 0.000889f ? 0.245281f*_log10f(5.555556f*x + 0.064829f) + 0.384316f : x*8.799461f + 0.092864f;
   return x;
 }
@@ -11641,8 +11943,7 @@ __DEVICE__ float off_liftroll(float n, float bl, float blpv, float wr, float wrp
   return out;
 }
 
-__DEVICE__ float3 dctl_transform(__PARAMSREF__ DctlParams& P_, int p_Width, int p_Height, int p_X, int p_Y, __TEXTURE__ p_TexR, __TEXTURE__ p_TexG, __TEXTURE__ p_TexB) {int in_gamut = NODEONE_PV_in_gamut; int in_oetf = NODEONE_PV_in_oetf; int drt_mode = NODEONE_PV_drt_mode; float tn_Lp = NODEONE_PV_tn_Lp; float tn_gb = NODEONE_PV_tn_gb; float pt_hdr = NODEONE_PV_pt_hdr; int out_clamp = NODEONE_PV_out_clamp; int crv_enable = NODEONE_PV_crv_enable; float crv_size = NODEONE_PV_crv_size; int fc_overlay = NODEONE_PV_fc_overlay; int skin_check = NODEONE_PV_skin_check; int legend = NODEONE_PV_legend; int look_preset = NODEONE_PV_look_preset; int look_bypass = NODEONE_PV_look_bypass; int print_tone_sel = NODEONE_PV_print_tone_sel; int tone_bypass = NODEONE_PV_tone_bypass; int wb_preset = NODEONE_PV_wb_preset; float wb_kelvin = NODEONE_PV_wb_kelvin; float wb_temp = NODEONE_PV_wb_temp; float wb_tint = NODEONE_PV_wb_tint; int wb_bypass = NODEONE_PV_wb_bypass; int cw_)NODEONE"
-R"NODEONE(bypass = NODEONE_PV_cw_bypass; int _cwp = NODEONE_PV__cwp; float _cwp_rng = NODEONE_PV__cwp_rng; float col_weight = NODEONE_PV_col_weight; float col_dens = NODEONE_PV_col_dens; int col_bypass = NODEONE_PV_col_bypass; float col_chroma = NODEONE_PV_col_chroma; float col_ptw = NODEONE_PV_col_ptw; float col_onset = NODEONE_PV_col_onset; int trim_con_bypass = NODEONE_PV_trim_con_bypass; int trim_hl_bypass = NODEONE_PV_trim_hl_bypass; int trim_mid_bypass = NODEONE_PV_trim_mid_bypass; float trim_con = NODEONE_PV_trim_con; float trim_piv = NODEONE_PV_trim_piv; float trim_ovl = NODEONE_PV_trim_ovl; float trim_blift = NODEONE_PV_trim_blift; float trim_wroll = NODEONE_PV_trim_wroll; float trim_blift_pv = NODEONE_PV_trim_blift_pv; float trim_wroll_pv = NODEONE_PV_trim_wroll_pv; float trim_sh = NODEONE_PV_trim_sh; float trim_hp = NODEONE_PV_trim_hp; float trim_hd = NODEONE_PV_trim_hd; float trim_br = NODEONE_PV_trim_br; float trim_hs = NODEONE_PV_trim_hs; float trim_mp = NODEONE_PV_trim_mp; float trim_mp_pv = NODEONE_PV_trim_mp_pv; float skin_int = NODEONE_PV_skin_int; float skn_sat = NODEONE_PV_skn_sat; float skn_lum = NODEONE_PV_skn_lum; float skn_con = NODEONE_PV_skn_con; float skn_r = NODEONE_PV_skn_r; float skn_g = NODEONE_PV_skn_g; float skn_b = NODEONE_PV_skn_b; float skn_rbal = NODEONE_PV_skn_rbal; float skn_sel = NODEONE_PV_skn_sel; float skn_soft = NODEONE_PV_skn_soft; float skn_hue = NODEONE_PV_skn_hue; float skn_wide = NODEONE_PV_skn_wide; float skn_bal = NODEONE_PV_skn_bal; float skn_tilt = NODEONE_PV_skn_tilt; float skn_rec = NODEONE_PV_skn_rec; float skn_clo = NODEONE_PV_skn_clo; float skn_chi = NODEONE_PV_skn_chi; float skn_llo = NODEONE_PV_skn_llo; float skn_lhi = NODEONE_PV_skn_lhi; float skn_mop = NODEONE_PV_skn_mop; int skn_ckm = NODEONE_PV_skn_ckm; float skn_zsoft = NODEONE_PV_skn_zsoft; int skin_bypass = NODEONE_PV_skin_bypass; float skin_piv = NODEONE_PV_skin_piv; int skin_zones = NODEONE_PV_skin_zones; int skin_col_bypass = NODEONE_PV_skin_col_bypass; int skin_light_bypass = NODEONE_PV_skin_light_bypass; float skin_hi = NODEONE_PV_skin_hi; float skin_mid = NODEONE_PV_skin_mid; float skin_sh = NODEONE_PV_skin_sh; int tone_curve_bypass = NODEONE_PV_tone_curve_bypass; int tonescale_preset = NODEONE_PV_tonescale_preset; float ts_intensity = NODEONE_PV_ts_intensity; int credits = NODEONE_PV_credits; int trial_mark = NODEONE_PV_trial_mark; int display_encoding_preset = NODEONE_PV_display_encoding_preset; float look_intensity = NODEONE_PV_look_intensity; float tone_intensity = NODEONE_PV_tone_intensity; (void)0;
+__DEVICE__ float3 dctl_transform(__PARAMSREF__ DctlParams& P_, int p_Width, int p_Height, int p_X, int p_Y, __TEXTURE__ p_TexR, __TEXTURE__ p_TexG, __TEXTURE__ p_TexB) {int in_gamut = NODEONE_PV_in_gamut; int in_oetf = NODEONE_PV_in_oetf; int drt_mode = NODEONE_PV_drt_mode; float tn_Lp = NODEONE_PV_tn_Lp; float tn_gb = NODEONE_PV_tn_gb; float pt_hdr = NODEONE_PV_pt_hdr; int out_clamp = NODEONE_PV_out_clamp; int crv_enable = NODEONE_PV_crv_enable; float crv_size = NODEONE_PV_crv_size; int fc_overlay = NODEONE_PV_fc_overlay; int skin_check = NODEONE_PV_skin_check; int legend = NODEONE_PV_legend; int look_preset = NODEONE_PV_look_preset; int look_bypass = NODEONE_PV_look_bypass; int print_tone_sel = NODEONE_PV_print_tone_sel; int tone_bypass = NODEONE_PV_tone_bypass; int wb_preset = NODEONE_PV_wb_preset; float wb_kelvin = NODEONE_PV_wb_kelvin; float wb_temp = NODEONE_PV_wb_temp; float wb_tint = NODEONE_PV_wb_tint; int wb_bypass = NODEONE_PV_wb_bypass; int cw_bypass = NODEONE_PV_cw_bypass; int _cwp = NODEONE_PV__cwp; float _cwp_rng = NODEONE_PV__cwp_rng; float col_weight = NODEONE_PV_col_weight; float col_dens = NODEONE_PV_col_dens; int col_bypass = NODEONE_PV_col_bypass; float col_chroma = NODEONE_PV_col_chroma; float col_ptw = NODEONE_PV_col_ptw; float col_onset = NODEONE_PV_col_onset; int trim_con_bypass = NODEONE_PV_trim_con_bypass; int trim_hl_bypass = NODEONE_PV_trim_hl_bypass; int trim_mid_bypass = NODEONE_PV_trim_mid_bypass; float trim_con = NODEONE_PV_trim_con; float trim_piv = NODEONE_PV_trim_piv; float trim_ovl = NODEONE_PV_trim_ovl; float trim_blift = NODEONE_PV_trim_blift; float trim_wroll = NODEONE_PV_trim_wroll; float trim_blift_pv = NODEONE_PV_trim_blift_pv; float trim_wroll_pv = NODEONE_PV_trim_wroll_pv; float trim_sh = NODEONE_PV_trim_sh; float trim_hp = NODEONE_PV_trim_hp; float trim_hd = NODEONE_PV_trim_hd; float trim_br = NODEONE_PV_trim_br; float trim_hs = NODEONE_PV_trim_hs; float trim_mp = NODEONE_PV_trim_mp; float trim_mp_pv = NODEONE_PV_trim_mp_pv; float skin_int = NODEONE_PV_skin_int; float trim_skin = NODEONE_PV_trim_skin; float skn_sat = NODEONE_PV_skn_sat; float skn_lum = NODEONE_PV_skn_lum; float skn_con = NODEONE_PV_skn_con; float skn_r = NODEONE_PV_skn_r; float skn_g = NODEONE_PV_skn_g; float skn_b = NODEONE_PV_skn_b; float skn_rbal = NODEONE_PV_skn_rbal; float skn_sel = NODEONE_PV_skn_sel; float skn_soft = NODEONE_PV_skn_soft; float skn_hue = NODEONE_PV_skn_hue; float skn_wide = NODEONE_PV_skn_wide; float skn_bal = NODEONE_PV_skn_bal; float skn_tilt = NODEONE_PV_skn_tilt; float skn_rec = NODEONE_PV_skn_rec; float skn_clo = NODEONE_PV_skn_clo; float skn_chi = NODEONE_PV_skn_chi; float skn_llo = NODEONE_PV_skn_llo; float skn_lhi = NODEONE_PV_skn_lhi; float skn_mop = NODEONE_PV_skn_mop; int skn_ckm = NODEONE_PV_skn_ckm; float skn_zsoft = NODEONE_PV_skn_zsoft; int skin_bypass = NODEONE_PV_skin_bypass; float skin_piv = NODEONE_PV_skin_piv; int skin_zones = NODEONE_PV_skin_zones; int skin_col_bypass = NODEONE_PV_skin_col_bypass; int skin_light_bypass = NODEONE_PV_skin_light_bypass; float skin_hi = NODEONE_PV_skin_hi; float skin_mid = NODEONE_PV_skin_mid; float skin_sh = NODEONE_PV_skin_sh; int tone_curve_bypass = NODEONE_PV_tone_curve_bypass; int tonescale_preset = NODEONE_PV_tonescale_preset; float ts_intensity = NODEONE_PV_ts_intensity; int credits = NODEONE_PV_credits; int trial_mark = NODEONE_PV_trial_mark; int display_encoding_preset = NODEONE_PV_display_encoding_preset; float look_intensity = NODEONE_PV_look_intensity; float tone_intensity = NODEONE_PV_tone_intensity; (void)0;
   
   
   
@@ -11687,7 +11988,8 @@ R"NODEONE(bypass = NODEONE_PV_cw_bypass; int _cwp = NODEONE_PV__cwp; float _cwp_
                        (!tone_curve_bypass && tonescale_preset != 0) ||
                        (!col_bypass && (col_chroma != 1.0f || col_ptw != 1.0f)) ||
                        (!trim_hl_bypass && (trim_hp != 0.0f || trim_hd != 0.0f || trim_hs != 0.0f || trim_br != 0.0f || trim_sh != 0.0f)) ||
-                       (!trim_con_bypass && (trim_blift > 0.0f || trim_wroll > 0.0f));
+                       (!trim_con_bypass && (trim_blift > 0.0f || trim_wroll > 0.0f)) ||
+                       (!(skin_col_bypass || skin_bypass) && (trim_skin*skin_int) > 0.0f);
 #ifdef NODEONE_OFF_STAGE
   
   
@@ -11710,7 +12012,9 @@ R"NODEONE(bypass = NODEONE_PV_cw_bypass; int _cwp = NODEONE_PV__cwp; float _cwp_
   const int skn_col = !skin_col_bypass && skn_I > 0.0f &&
                       (skn_sat != 0.0f || skn_lum != 0.0f || skn_con != 0.0f || skn_r != 0.0f || skn_g != 0.0f || skn_b != 0.0f || skn_rbal > 0.0f);
   const int skn_lig = !skin_light_bypass && skn_I > 0.0f && (skin_hi != 0.0f || skin_mid != 0.0f || skin_sh != 0.0f);
-  const int skn_need = skn_col || skn_lig || skin_zones == 1 || skin_check == 1;
+  
+  const int skn_line = !skin_col_bypass && skn_I > 0.0f && trim_skin > 0.0f;
+  const int skn_need = skn_col || skn_line || skn_lig || skin_zones == 1 || skin_check == 1;
   float skn_m = 0.0f, skn_zx = 0.0f, skn_wl = 0.0f;
   int skn_have = 0;
   dctl_float3x3 skn_tdw = identity();
@@ -11777,7 +12081,8 @@ R"NODEONE(bypass = NODEONE_PV_cw_bypass; int _cwp = NODEONE_PV__cwp; float _cwp_
   if (lk_sel<1 || lk_sel>7) { 
     tn_Lg = 11.1f, tn_con = 1.4f, tn_sh = 0.5f, tn_toe = 0.003f, tn_off = 0.005f, tn_hcon_enable = 0, tn_hcon = 0.0f, tn_hcon_pv = 1.0f, tn_hcon_st = 4.0f, tn_lcon_enable = 1, tn_lcon = 1.0f, tn_lcon_w = 0.5f, tn_lcon_pc = 1.0f, cwp = 0, cwp_rng = 0.5f, rs_sa = 0.35f, rs_rw = 0.25f, rs_bw = 0.55f, pt_r = 0.5f, pt_g = 2.0f, pt_b = 2.0f, pt_rng_low = 0.2f, pt_rng_high = 0.8f, ptl_enable = 1, ptm_enable = 1, ptm_low = 0.2f, ptm_low_st = 0.5f, ptm_high = -0.8f, ptm_high_st = 0.3f, brl_enable = 1, brl_r = -0.5f, brl_g = -0.4f, brl_b = -0.2f, brl_c = 0.0f, brl_m = 0.0f, brl_y = 0.0f, brl_rng = 0.66f, hs_rgb_enable = 1, hs_r = 0.35f, hs_g = 0.25f, hs_b = 0.5f, hs_rgb_rng = 0.6f, hs_cmy_enable = 1, hs_c = 0.2f, hs_m = 0.2f, hs_y = 0.2f, hc_enable = 1, hc_r = 0.6f;
   }
-  else if (lk_sel==1) { 
+  else if (lk_sel==1) {)NODEONE"
+R"NODEONE( 
     tn_Lg = 8.3038f, tn_con = 1.2833f, tn_sh = 0.9522f, tn_toe = 0.0013f, tn_off = 0.0035f, tn_hcon_enable = 1, tn_hcon = 0.8919f, tn_hcon_pv = 3.1708f, tn_hcon_st = 1.6839f, tn_lcon_enable = 1, tn_lcon = 2.6764f, tn_lcon_w = 1.9976f, tn_lcon_pc = 1.0f, cwp = 0, cwp_rng = 0.5f, rs_sa = 0.2486f, rs_rw = 0.0037f, rs_bw = 0.414f, pt_r = 0.4319f, pt_g = 0.5366f, pt_b = 1.5762f, pt_rng_low = 0.1694f, pt_rng_high = 0.2501f, ptl_enable = 1, ptm_enable = 1, ptm_low = 0.0855f, ptm_low_st = 0.6777f, ptm_high = -0.154f, ptm_high_st = 0.2319f, brl_enable = 1, brl_r = -0.6989f, brl_g = -0.7993f, brl_b = -0.6458f, brl_c = -0.1948f, brl_m = -0.5f, brl_y = 0.0928f, brl_rng = 0.9507f, hs_rgb_enable = 1, hs_r = 0.0012f, hs_g = 1.0f, hs_b = 0.6603f, hs_rgb_rng = 0.4191f, hs_cmy_enable = 1, hs_c = 1.0f, hs_m = 0.0935f, hs_y = 0.99f, hc_enable = 1, hc_r = 1.0f, tone_id = 1, look_exp = 1.19317f;
   }
   else if (lk_sel==2) { 
@@ -11787,8 +12092,7 @@ R"NODEONE(bypass = NODEONE_PV_cw_bypass; int _cwp = NODEONE_PV__cwp; float _cwp_
     tn_Lg = 12.8027f, tn_con = 1.0714f, tn_sh = 0.9639f, tn_toe = 0.0252f, tn_off = 0.0091f, tn_hcon_enable = 1, tn_hcon = 0.919f, tn_hcon_pv = 2.6993f, tn_hcon_st = 1.7069f, tn_lcon_enable = 1, tn_lcon = 2.8034f, tn_lcon_w = 1.6479f, tn_lcon_pc = 1.0f, cwp = 0, cwp_rng = 0.5f, rs_sa = 0.2681f, rs_rw = 0.0001f, rs_bw = 0.8f, pt_r = 0.2429f, pt_g = 3.7646f, pt_b = 0.0005f, pt_rng_low = 0.1724f, pt_rng_high = 0.3997f, ptl_enable = 1, ptm_enable = 1, ptm_low = 0.5889f, ptm_low_st = 0.1995f, ptm_high = -0.0001f, ptm_high_st = 0.2889f, brl_enable = 1, brl_r = -0.7098f, brl_g = -0.6936f, brl_b = -0.8106f, brl_c = -0.0644f, brl_m = -0.5f, brl_y = -0.0827f, brl_rng = 1.0f, hs_rgb_enable = 1, hs_r = 0.0622f, hs_g = 1.0f, hs_b = 0.4495f, hs_rgb_rng = 0.9893f, hs_cmy_enable = 1, hs_c = 1.0f, hs_m = 0.2457f, hs_y = 1.0f, hc_enable = 1, hc_r = 1.0f, tone_id = 3, look_exp = 0.94893f;
   }
   else if (lk_sel==4) { 
-    tn_Lg = 25.7752f, tn_con = 1.2723f, tn_sh = 0.7539f, tn_toe = 0.0f, tn_off = 0.0126f, tn_hcon_enable = 1, tn_hcon = 0.9987f, tn_hcon_pv = 1.8117f, tn_hcon_st = 1.4587f, tn_lcon_enable = 1, tn_lcon = 2.819f, tn_lcon_w = 1.0697f, tn_lcon_pc = 1.0f, cwp = 0, cwp_rng = 0.5f, rs_sa = 0.1453f, rs_rw = 0.0013f, rs_bw = 0.3907f, pt_r = 0.0533f, pt_g = 0.1374f, pt_b = 1.7251f, pt_rng_low = 0.1591f, pt_rng_high = 0.25f, ptl_enable = 1, ptm_enable = 1, ptm_low = 0.1916f, ptm_low_st = 0.5528f, ptm_high = 0.0f, ptm_high_st = 0.2364f, brl_enable = 1, brl_r = -0.5927f, brl_g = -0.612f, brl_b = -0.3952f, brl_c = -0.249f, brl_m = -0.4958f, brl_y = -0.0275f, brl_rng = 0.9291f, hs_rgb_enable = 1, hs_r = 0.0f, hs_g = 1.0f, hs)NODEONE"
-R"NODEONE(_b = 0.6186f, hs_rgb_rng = 0.747f, hs_cmy_enable = 1, hs_c = 1.0f, hs_m = 0.2956f, hs_y = 0.9997f, hc_enable = 1, hc_r = 1.0f, tone_id = 4, look_exp = 0.62644f;
+    tn_Lg = 25.7752f, tn_con = 1.2723f, tn_sh = 0.7539f, tn_toe = 0.0f, tn_off = 0.0126f, tn_hcon_enable = 1, tn_hcon = 0.9987f, tn_hcon_pv = 1.8117f, tn_hcon_st = 1.4587f, tn_lcon_enable = 1, tn_lcon = 2.819f, tn_lcon_w = 1.0697f, tn_lcon_pc = 1.0f, cwp = 0, cwp_rng = 0.5f, rs_sa = 0.1453f, rs_rw = 0.0013f, rs_bw = 0.3907f, pt_r = 0.0533f, pt_g = 0.1374f, pt_b = 1.7251f, pt_rng_low = 0.1591f, pt_rng_high = 0.25f, ptl_enable = 1, ptm_enable = 1, ptm_low = 0.1916f, ptm_low_st = 0.5528f, ptm_high = 0.0f, ptm_high_st = 0.2364f, brl_enable = 1, brl_r = -0.5927f, brl_g = -0.612f, brl_b = -0.3952f, brl_c = -0.249f, brl_m = -0.4958f, brl_y = -0.0275f, brl_rng = 0.9291f, hs_rgb_enable = 1, hs_r = 0.0f, hs_g = 1.0f, hs_b = 0.6186f, hs_rgb_rng = 0.747f, hs_cmy_enable = 1, hs_c = 1.0f, hs_m = 0.2956f, hs_y = 0.9997f, hc_enable = 1, hc_r = 1.0f, tone_id = 4, look_exp = 0.62644f;
   }
   else if (lk_sel==5) { 
     tn_Lg = 27.0219f, tn_con = 1.4951f, tn_sh = 0.9194f, tn_toe = 0.0f, tn_off = 0.0013f, tn_hcon_enable = 1, tn_hcon = 0.852f, tn_hcon_pv = 1.5089f, tn_hcon_st = 0.8925f, tn_lcon_enable = 1, tn_lcon = 2.977f, tn_lcon_w = 1.9946f, tn_lcon_pc = 1.0f, cwp = 0, cwp_rng = 0.5f, rs_sa = 0.125f, rs_rw = 0.0f, rs_bw = 0.5458f, pt_r = 0.0095f, pt_g = 0.0097f, pt_b = 2.0243f, pt_rng_low = 0.2384f, pt_rng_high = 0.2702f, ptl_enable = 1, ptm_enable = 1, ptm_low = 0.3887f, ptm_low_st = 0.9385f, ptm_high = -0.0598f, ptm_high_st = 0.2382f, brl_enable = 1, brl_r = -0.7634f, brl_g = -0.7468f, brl_b = -0.3492f, brl_c = -0.2396f, brl_m = -0.4972f, brl_y = -0.1009f, brl_rng = 0.9867f, hs_rgb_enable = 1, hs_r = 0.0143f, hs_g = 1.0f, hs_b = 0.7485f, hs_rgb_rng = 1.0f, hs_cmy_enable = 1, hs_c = 1.0f, hs_m = 0.8949f, hs_y = 1.0f, hc_enable = 1, hc_r = 1.0f, tone_id = 5, look_exp = 0.64703f;
@@ -11978,7 +12282,8 @@ R"NODEONE(_b = 0.6186f, hs_rgb_rng = 0.747f, hs_cmy_enable = 1, hs_c = 1.0f, hs_
     tsk_toe = 0.003f + (tsk_toe - 0.003f)*look_amt;
     tsk_off = 0.005f + (tsk_off - 0.005f)*look_amt;
     tsk_hcon = 0.0f + (tsk_hcon - 0.0f)*look_amt;
-    tsk_hcon_pv = 1.0f + (tsk_hcon_pv - 1.0f)*look_amt;
+    tsk_hcon_pv = 1.0f + (tsk_h)NODEONE"
+R"NODEONE(con_pv - 1.0f)*look_amt;
     tsk_hcon_st = 4.0f + (tsk_hcon_st - 4.0f)*look_amt;
     tsk_lcon = 1.0f + (tsk_lcon - 1.0f)*look_amt;
     tsk_lcon_w = 0.5f + (tsk_lcon_w - 0.5f)*look_amt;
@@ -12112,8 +12417,7 @@ R"NODEONE(_b = 0.6186f, hs_rgb_rng = 0.747f, hs_cmy_enable = 1, hs_c = 1.0f, hs_
 
 
 
-)NODEONE"
-R"NODEONE(
+
 
   {
     
@@ -12368,9 +12672,20 @@ R"NODEONE(
     }
     if (NODEONE_SKIN_PREPASS == 1)
       return skn_tapc(make_float3(_tex2D(p_TexR, p_X, p_Y), _tex2D(p_TexG, p_X, p_Y), _tex2D(p_TexB, p_X, p_Y)), in_oetf, skn_tdw);
-    return skn_tap(make_float3(_tex2D(p_TexR, p_X, p_Y), _tex2D(p_TexG, p_X, p_Y), _tex2D(p_TexB, p_X, p_Y)),
-                     in_oetf, skn_tdw, skq_hue, skq_tlt, skq_hwP, skq_hwN, skq_cLo, skq_cHi, skq_cwLo, skq_cwHi,
-                     skq_lLo, skq_lHi, skq_lwLo, skq_lwHi, skq_dsc, skq_sfw, skq_rec);
+    {
+      float3 skq_t = skn_tap(make_float3(_tex2D(p_TexR, p_X, p_Y), _tex2D(p_TexG, p_X, p_Y), _tex2D(p_TexB, p_X, p_Y)),
+                       in_oetf, skn_tdw, skq_hue, skq_tlt, skq_hwP, skq_hwN, skq_cLo, skq_cHi, skq_cwLo, skq_cwHi,
+                       skq_lLo, skq_lHi, skq_lwLo, skq_lwHi, skq_dsc, skq_sfw, skq_rec);
+      
+      
+      
+      
+      if (p_Y == 0 && p_X < 3 && skin_check == 1 && (int)skn_ckm >= 1) {
+        const float3 skq_g = skn_survey(p_TexR, p_TexG, p_TexB, p_Width, p_Height, in_oetf, skn_tdw, skn_ckE((int)skn_ckm));
+        skq_t.z = p_X == 0 ? skq_g.x : (p_X == 1 ? skq_g.y : skq_g.z);
+      }
+      return skq_t;
+    }
 #endif
     const float3 skq_k = skn_key(p_TexR, p_TexG, p_TexB, p_X, p_Y, p_Width, p_Height, in_oetf, skn_tdw, skq_sft,
                                  skq_hue, skq_tlt, skq_hwP, skq_hwN, skq_cLo, skq_cHi, skq_cwLo, skq_cwHi,
@@ -12410,7 +12725,8 @@ R"NODEONE(
     const float ms = skn_m;
     
     {
-      const float lum  = _clampf(skn_lum, -1.0f, 1.0f) * skn_I * 0.5f * ms;
+      con)NODEONE"
+R"NODEONE(st float lum  = _clampf(skn_lum, -1.0f, 1.0f) * skn_I * 0.5f * ms;
       const float sumR = ms * _clampf(skn_r, -1.0f, 1.0f) * skn_I + lum;
       const float sumG = ms * _clampf(skn_g, -1.0f, 1.0f) * skn_I + lum;
       const float sumB = ms * _clampf(skn_b, -1.0f, 1.0f) * skn_I + lum;
@@ -12509,12 +12825,17 @@ R"NODEONE(
 
 
   if (off_full) {
-   )NODEONE"
-R"NODEONE( off_p3_to_in = mult_f33_f33_off(off_inv3x3(in_to_xyz), off_inv3x3(matrix_xyz_to_p3d65));
+    off_p3_to_in = mult_f33_f33_off(off_inv3x3(in_to_xyz), off_inv3x3(matrix_xyz_to_p3d65));
     if (lk_pass == off_nT) off_s = rgb;          
     if (lk_pass == off_nT + 1) rgb = off_x1;     
   }
   if (drt_off && !off_full) {
+    
+    
+    if (skn_have && skn_line && skn_m > 0.0f) {
+      const float sk_k = 0.111f/0.18f;
+      rgb = skin_line(rgb*sk_k, 1, trim_skin*skn_I, skn_m)/sk_k;
+    }
     
     
     
@@ -12743,7 +13064,8 @@ R"NODEONE( off_p3_to_in = mult_f33_f33_off(off_inv3x3(in_to_xyz), off_inv3x3(mat
       const float3 crvB = make_float3(compress_toe_quadratic(crv_val.x*ts_m2, tn_toe, 0),
                                       compress_toe_quadratic(crv_val.y*ts_m2, tn_toe, 0),
                                       compress_toe_quadratic(crv_val.z*ts_m2, tn_toe, 0));
-      crv_val = make_float3(ts_mix(A.crv.x, crvB.x, k), ts_mix(A.crv.y, crvB.y, k), ts_mix(A.crv.z, crvB.z, k));
+    )NODEONE"
+R"NODEONE(  crv_val = make_float3(ts_mix(A.crv.x, crvB.x, k), ts_mix(A.crv.y, crvB.y, k), ts_mix(A.crv.z, crvB.z, k));
     }
     ts_y0_e = A.y0 + (ts_y0 - A.y0)*k;
     ts_m2_e = 1.0f; tn_toe_e = 0.0f;
@@ -13004,8 +13326,7 @@ R"NODEONE( off_p3_to_in = mult_f33_f33_off(off_inv3x3(in_to_xyz), off_inv3x3(mat
 
   
   if (hs_rgb_enable) {
-    float3 hs_rgb = ha_rgb*_powf(ts_pt, 1.0f/hs_rg)NODEONE"
-R"NODEONE(b_rng);
+    float3 hs_rgb = ha_rgb*_powf(ts_pt, 1.0f/hs_rgb_rng);
     float3 hsf = make_float3(hs_rgb.x*hs_r, hs_rgb.y*-hs_g, hs_rgb.z*-hs_b);
     hsf = make_float3(hsf.z - hsf.y, hsf.x - hsf.z, hsf.y - hsf.x);
     rgb += hsf;
@@ -13302,7 +13623,25 @@ R"NODEONE(b_rng);
   }
 
   
+
+
+
+
+
+
+  if (!off_ref && skn_have && skn_line && skn_m > 0.0f) {
+    const float sk_pk = ts_y1*ts_dsc;   
+    const int sk_p3 = display_gamut >= 1;
+    rgb = skin_line(rgb/sk_pk, sk_p3, trim_skin*skn_I, skn_m)*sk_pk;
+  }
+
+  
   if (drt_clamp) rgb = clampf3(rgb, 0.0f, 1.0f);
+
+  
+  
+  
+  const float3 ck_lin = display_gamut >= 1 ? vdot(matrix_p3_to_rec709_d65, rgb/ts_dsc) : rgb/ts_dsc;
 
   
   if (display_gamut==2) {
@@ -13337,7 +13676,8 @@ R"NODEONE(b_rng);
 #endif
       continue;
     }
-    if (lk_pass == off_nT) {
+    if (lk_pass == off)NODEONE"
+R"NODEONE(_nT) {
       off_x1 = off_s*off_look_gain(off_T, rgb, 1.0f);
 #ifdef NODEONE_OFF_STAGE
       nodeone_off_put(p_TexR, p_X, p_Y, 2, off_x1);
@@ -13436,8 +13776,7 @@ R"NODEONE(b_rng);
                                     ovl_glyph_cov(zpx, zpy, ccx + 0.5f*zsf, ly, zsf, -z));
         else            tc = ovl_glyph_cov(zpx, zpy, ccx - 1.5f*zsf, ly, zsf, 0);
         const float lum_sw = 0.2126f*sw.x + 0.7152f*sw.y + 0.0722f*sw.z;
-        const float tcol = (lum_sw > 0.5000f) ?)NODEONE"
-R"NODEONE( 0.0f : 0.9000f;
+        const float tcol = (lum_sw > 0.5000f) ? 0.0f : 0.9000f;
         rgb.x = ovl_mix(rgb.x, tcol, tc);
         rgb.y = ovl_mix(rgb.y, tcol, tc);
         rgb.z = ovl_mix(rgb.z, tcol, tc);
@@ -13472,7 +13811,7 @@ R"NODEONE( 0.0f : 0.9000f;
   
   
   
-  if (skin_zones == 1 && skin_check != 1) {
+  if (skn_need && skin_zones == 1 && skin_check != 1) {
     float3 mte = spowf3(skn_matte_ramp(skn_m), 2.4f);   
     if ((eotf > 0) && (eotf < 4)) mte = spowf3(mte, 1.0f/eotf_p);
     else if (eotf == 4) mte = eotf_pq(mte*0.02f, 1);   
@@ -13483,9 +13822,9 @@ R"NODEONE( 0.0f : 0.9000f;
   }
 
   
-  if (skin_check == 1) {
+  if (skn_need && skin_check == 1) {
     
-    float3 sl = make_float3(spowf(rgb.x, eotf_p), spowf(rgb.y, eotf_p), spowf(rgb.z, eotf_p));
+    float3 sl = ck_lin;
 
     
     const float A0 = -0.012061f, B0 = 0.014794f;
@@ -13497,10 +13836,7 @@ R"NODEONE( 0.0f : 0.9000f;
     
     const int ckm = (int)skn_ckm;
     float3 ck_g = make_float3(1.0f, 1.0f, 1.0f);
-    if (ckm >= 1) {
-      const float ckE = (ckm == 1) ? 0.85f : (ckm == 2) ? 0.55f : (ckm == 3) ? 0.45f : 1.00f;
-      ck_g = skn_survey(p_TexR, p_TexG, p_TexB, p_Width, p_Height, in_oetf, skn_tdw, ckE);
-    }
+    if (ckm >= 1) ck_g = SKN_SURVEY(p_TexR, p_TexG, p_TexB, p_Width, p_Height, in_oetf, skn_tdw, ckm);
     float3 pq  = skn_probe709_g(sl, ck_g);
     float  Lnc = _fmaxf(pq.z, 1.0e-4f);
     float  anc = pq.x / Lnc - A0;
@@ -13523,12 +13859,27 @@ R"NODEONE( 0.0f : 0.9000f;
     float wGc  = stepv * sgnc;
     float wMc  = stepv * (1.0f - sgnc);
     float wYc  = 1.0f - stepv;
-    float ccx = wYc*1.000f + wGc*0.000f + wMc*1.000f;
-    float ccy = wYc*0.950f + wGc*1.000f + wMc*0.000f;
-    float ccz = wYc*0.000f + wGc*0.120f + wMc*1.000f;
+    
+    
+    
+    
+    
+    const float3 ck_pc = make_float3(1.000f, 0.780f, 0.120f)*wYc + make_float3(0.160f, 0.900f, 0.420f)*wGc
+                       + make_float3(0.980f, 0.220f, 0.780f)*wMc;   
+    
+    
+    
+    float3 ck_pl = spowf3(ck_pc, 2.4f);
+    if (display_gamut >= 1) ck_pl = vdot(mat3_inv(matrix_p3_to_rec709_d65), ck_pl);
+    if (display_gamut == 2) ck_pl = vdot(matrix_p3_to_rec2020, ck_pl);
+    float3 ck_paint = ck_pl;
+    if ((eotf > 0) && (eotf < 4)) ck_paint = spowf3(ck_pl, 1.0f/eotf_p);
+    else if (eotf == 4) ck_paint = eotf_pq(ck_pl*0.02f, 1);
+    else if (eotf == 5) ck_paint = eotf_hlg(ck_pl*0.2f, 1);
 
-    float Vc = _fmaxf(rgb.x, _fmaxf(rgb.y, rgb.z));
-    const float K_PAINT_LEVEL = 0.52f;
+    
+    
+    float Vc = spowf(_fmaxf(sl.x, _fmaxf(sl.y, sl.z)), 1.0f/2.4f);
 
     
     
@@ -13537,9 +13888,12 @@ R"NODEONE( 0.0f : 0.9000f;
     pwc = pwc * smootherstep(0.004f, 0.020f, Vc);
     pwc = pwc * ccon;
 
-    rgb.x = rgb.x + pwc*(ccx*K_PAINT_LEVEL - rgb.x);
-    rgb.y = rgb.y + pwc*(ccy*K_PAINT_LEVEL - rgb.y);
-    rgb.z = rgb.z + pwc*(ccz*K_PAINT_LEVEL - rgb.z);
+    
+    
+    
+    
+    const float ck_a = smootherstep(0.0f, 0.5f, pwc);
+    rgb = rgb + (ck_paint - rgb)*ck_a;
 
     if (legend == 1)
       rgb = draw_check_legend(rgb, (float)p_X, (float)p_Y, res.x, res.y);
@@ -13651,7 +14005,7 @@ static const nodeone::ParamSpec kParams[] = {
     {"in_gamut", "Gamut", "Source gamut.", nodeone::kParamChoice, 15.0, 0.0, 15.0, 1.0, kOpt_in_gamut, 16, 1, 0},
     {"in_oetf", "Log Curve", "Source log encoding.", nodeone::kParamChoice, 1.0, 0.0, 9.0, 1.0, kOpt_in_oetf, 10, 1, 4},
     {"grp_input_reset", "Reset Input", "Returns the controls of this sub-section to their default in one click, as a single undo step. Nothing outside it is touched.", nodeone::kParamPush, 0.0, 0.0, 100.0, 0.1, nullptr, 0, 1, nodeone::kNoOffset},
-    {"display_encoding_preset", "Output", "Output display standard.", nodeone::kParamChoice, 0.0, 0.0, 5.0, 1.0, kOpt_display_encoding_preset, 6, 2, 328},
+    {"display_encoding_preset", "Output", "Output display standard.", nodeone::kParamChoice, 0.0, 0.0, 5.0, 1.0, kOpt_display_encoding_preset, 6, 2, 332},
     {"tn_Lp", "Peak Nits", "Display peak luminance (nits).", nodeone::kParamFloat, 100.0, 100.0, 1000.0, 1.0, nullptr, 0, 2, 12},
     {"tn_gb", "HDR Grey Boost", "HDR mid-grey lift.", nodeone::kParamFloat, 0.13, 0.0, 1.0, 0.001, nullptr, 0, 2, 16},
     {"pt_hdr", "HDR Purity", "HDR highlight chroma retention.", nodeone::kParamFloat, 0.5, 0.0, 1.0, 0.001, nullptr, 0, 2, 20},
@@ -13668,16 +14022,16 @@ static const nodeone::ParamSpec kParams[] = {
     {"cw_bypass", "Bypass Creative White", "Bypass creative white.", nodeone::kParamBool, 0.0, 0.0, 1.0, 1.0, nullptr, 0, 5, 84},
     {"grp_white_cw_reset", "Reset Creative White", "Returns the controls of this sub-section to their default in one click, as a single undo step. Nothing outside it is touched.", nodeone::kParamPush, 0.0, 0.0, 100.0, 0.1, nullptr, 0, 5, nodeone::kNoOffset},
     {"look_preset", "Look", "Film print look.", nodeone::kParamChoice, 0.0, 0.0, 7.0, 1.0, kOpt_look_preset, 8, 7, 48},
-    {"look_intensity", "Look Intensity", "Look mix.", nodeone::kParamFloat, 1.0, 0.0, 1.0, 0.001, nullptr, 0, 7, 332},
+    {"look_intensity", "Look Intensity", "Look mix.", nodeone::kParamFloat, 1.0, 0.0, 1.0, 0.001, nullptr, 0, 7, 336},
     {"look_bypass", "Bypass Look", "Bypass look.", nodeone::kParamBool, 0.0, 0.0, 1.0, 1.0, nullptr, 0, 7, 52},
     {"grp_look_lk_reset", "Reset Look", "Returns the controls of this sub-section to their default in one click, as a single undo step. Nothing outside it is touched.", nodeone::kParamPush, 0.0, 0.0, 100.0, 0.1, nullptr, 0, 7, nodeone::kNoOffset},
     {"print_tone_sel", "Toning", "Print toning.", nodeone::kParamChoice, 0.0, 0.0, 8.0, 1.0, kOpt_print_tone_sel, 9, 8, 56},
-    {"tone_intensity", "Toning Intensity", "Toning mix.", nodeone::kParamFloat, 1.0, 0.0, 2.0, 0.001, nullptr, 0, 8, 336},
+    {"tone_intensity", "Toning Intensity", "Toning mix.", nodeone::kParamFloat, 1.0, 0.0, 2.0, 0.001, nullptr, 0, 8, 340},
     {"tone_bypass", "Bypass Toning", "Bypass toning.", nodeone::kParamBool, 0.0, 0.0, 1.0, 1.0, nullptr, 0, 8, 60},
     {"grp_look_tn_reset", "Reset Toning", "Returns the controls of this sub-section to their default in one click, as a single undo step. Nothing outside it is touched.", nodeone::kParamPush, 0.0, 0.0, 100.0, 0.1, nullptr, 0, 8, nodeone::kNoOffset},
-    {"tonescale_preset", "Tonescale", "Tone curve preset.", nodeone::kParamChoice, 0.0, 0.0, 9.0, 1.0, kOpt_tonescale_preset, 10, 9, 312},
-    {"ts_intensity", "Tonescale Intensity", "Tone curve mix.", nodeone::kParamFloat, 1.0, 0.0, 1.0, 0.001, nullptr, 0, 9, 316},
-    {"tone_curve_bypass", "Bypass Tone", "Use the look's native curve.", nodeone::kParamBool, 0.0, 0.0, 1.0, 1.0, nullptr, 0, 9, 308},
+    {"tonescale_preset", "Tonescale", "Tone curve preset.", nodeone::kParamChoice, 0.0, 0.0, 9.0, 1.0, kOpt_tonescale_preset, 10, 9, 316},
+    {"ts_intensity", "Tonescale Intensity", "Tone curve mix.", nodeone::kParamFloat, 1.0, 0.0, 1.0, 0.001, nullptr, 0, 9, 320},
+    {"tone_curve_bypass", "Bypass Tone", "Use the look's native curve.", nodeone::kParamBool, 0.0, 0.0, 1.0, 1.0, nullptr, 0, 9, 312},
     {"grp_look_ts_reset", "Reset Tone", "Returns the controls of this sub-section to their default in one click, as a single undo step. Nothing outside it is touched.", nodeone::kParamPush, 0.0, 0.0, 100.0, 0.1, nullptr, 0, 9, nodeone::kNoOffset},
     {"col_chroma", "Chroma", "Global chroma.", nodeone::kParamFloat, 1.0, 0.0, 2.0, 0.001, nullptr, 0, 10, 108},
     {"col_ptw", "Path To White", "Path-to-white rate.", nodeone::kParamFloat, 1.0, 0.0, 2.0, 0.001, nullptr, 0, 10, 112},
@@ -13735,40 +14089,41 @@ static const nodeone::ParamSpec kParams[] = {
     {"trim_mp_pv", "Mid Purity Pivot", "Midtone chroma pivot.", nodeone::kParamFloat, 0.0, -2.0, 2.0, 0.001, nullptr, 0, 17, 184},
     {"trim_mid_bypass", "Bypass Midtones", "Bypass Midtones.", nodeone::kParamBool, 0.0, 0.0, 1.0, 1.0, nullptr, 0, 17, 128},
     {"grp_trims_mid_reset", "Reset Midtones", "Returns the controls of this sub-section to their default in one click, as a single undo step. Nothing outside it is touched.", nodeone::kParamPush, 0.0, 0.0, 100.0, 0.1, nullptr, 0, 17, nodeone::kNoOffset},
-    {"skin_zones", "Show Mask", "Show skin matte.", nodeone::kParamBool, 0.0, 0.0, 1.0, 1.0, nullptr, 0, 19, 284},
+    {"skin_zones", "Show Mask", "Show skin matte.", nodeone::kParamBool, 0.0, 0.0, 1.0, 1.0, nullptr, 0, 19, 288},
     {"skin_chk2", "Skin Check", "Skin tone line deviation (same as Scopes).", nodeone::kParamBool, 0.0, 0.0, 1.0, 1.0, nullptr, 0, 19, nodeone::kPluginOnly},
-    {"skn_ckm", "Check Mode", "Light the shot was made in.", nodeone::kParamChoice, 0.0, 0.0, 4.0, 1.0, kOpt_skn_ckm, 5, 19, 268},
-    {"skn_sel", "Skin Select", "Opens or tightens the key.", nodeone::kParamFloat, 0.0, -1.0, 1.0, 0.001, nullptr, 0, 19, 220},
-    {"skn_soft", "Softness", "Key feather and spatial blur.", nodeone::kParamFloat, 0.5, 0.0, 1.0, 0.001, nullptr, 0, 19, 224},
-    {"skn_hue", "Skin Hue", "Key centre hue.", nodeone::kParamFloat, 58.0, 20.0, 100.0, 0.1, nullptr, 0, 19, 228},
-    {"skn_wide", "Hue Width", "Key hue width.", nodeone::kParamFloat, 0.5, 0.0, 1.0, 0.001, nullptr, 0, 19, 232},
-    {"skn_bal", "Hue Balance", "Skews the hue window.", nodeone::kParamFloat, 0.0, -1.0, 1.0, 0.001, nullptr, 0, 19, 236},
-    {"skn_tilt", "Hue Tilt", "Hue follows brightness.", nodeone::kParamFloat, 0.3, -1.0, 1.0, 0.001, nullptr, 0, 19, 240},
-    {"skn_rec", "Tint Recovery", "Recovers tinted skin.", nodeone::kParamFloat, 0.0, 0.0, 1.0, 0.001, nullptr, 0, 19, 244},
-    {"skn_clo", "Chroma Low", "Lower chroma bound.", nodeone::kParamFloat, 0.15, 0.0, 1.0, 0.001, nullptr, 0, 19, 248},
-    {"skn_chi", "Chroma High", "Upper chroma bound.", nodeone::kParamFloat, 1.0, 0.0, 1.0, 0.001, nullptr, 0, 19, 252},
-    {"skn_llo", "Luma Low", "Lower luma bound.", nodeone::kParamFloat, 0.0, 0.0, 1.0, 0.001, nullptr, 0, 19, 256},
-    {"skn_lhi", "Luma High", "Upper luma bound.", nodeone::kParamFloat, 1.0, 0.0, 1.0, 0.001, nullptr, 0, 19, 260},
-    {"skn_mop", "Mask Opacity", "Show Mask opacity.", nodeone::kParamFloat, 1.0, 0.0, 1.0, 0.001, nullptr, 0, 19, 264},
+    {"skn_ckm", "Check Mode", "Light the shot was made in.", nodeone::kParamChoice, 0.0, 0.0, 4.0, 1.0, kOpt_skn_ckm, 5, 19, 272},
+    {"skn_sel", "Skin Select", "Opens or tightens the key.", nodeone::kParamFloat, 0.0, -1.0, 1.0, 0.001, nullptr, 0, 19, 224},
+    {"skn_soft", "Softness", "Key feather and spatial blur.", nodeone::kParamFloat, 0.5, 0.0, 1.0, 0.001, nullptr, 0, 19, 228},
+    {"skn_hue", "Skin Hue", "Key centre hue.", nodeone::kParamFloat, 58.0, 20.0, 100.0, 0.1, nullptr, 0, 19, 232},
+    {"skn_wide", "Hue Width", "Key hue width.", nodeone::kParamFloat, 0.5, 0.0, 1.0, 0.001, nullptr, 0, 19, 236},
+    {"skn_bal", "Hue Balance", "Skews the hue window.", nodeone::kParamFloat, 0.0, -1.0, 1.0, 0.001, nullptr, 0, 19, 240},
+    {"skn_tilt", "Hue Tilt", "Hue follows brightness.", nodeone::kParamFloat, 0.3, -1.0, 1.0, 0.001, nullptr, 0, 19, 244},
+    {"skn_rec", "Tint Recovery", "Recovers tinted skin.", nodeone::kParamFloat, 0.0, 0.0, 1.0, 0.001, nullptr, 0, 19, 248},
+    {"skn_clo", "Chroma Low", "Lower chroma bound.", nodeone::kParamFloat, 0.15, 0.0, 1.0, 0.001, nullptr, 0, 19, 252},
+    {"skn_chi", "Chroma High", "Upper chroma bound.", nodeone::kParamFloat, 1.0, 0.0, 1.0, 0.001, nullptr, 0, 19, 256},
+    {"skn_llo", "Luma Low", "Lower luma bound.", nodeone::kParamFloat, 0.0, 0.0, 1.0, 0.001, nullptr, 0, 19, 260},
+    {"skn_lhi", "Luma High", "Upper luma bound.", nodeone::kParamFloat, 1.0, 0.0, 1.0, 0.001, nullptr, 0, 19, 264},
+    {"skn_mop", "Mask Opacity", "Show Mask opacity.", nodeone::kParamFloat, 1.0, 0.0, 1.0, 0.001, nullptr, 0, 19, 268},
     {"skin_mask_reset", "Reset Mask", "Reset matte.", nodeone::kParamPush, 0.0, 0.0, 100.0, 0.1, nullptr, 0, 19, nodeone::kNoOffset},
-    {"skn_sat", "Skin Saturation", "Skin saturation (subtractive).", nodeone::kParamFloat, 0.0, -1.0, 1.0, 0.001, nullptr, 0, 20, 192},
-    {"skn_lum", "Skin Luminance", "Skin exposure, neutral.", nodeone::kParamFloat, 0.0, -1.0, 1.0, 0.001, nullptr, 0, 20, 196},
-    {"skn_con", "Skin Contrast", "Skin contrast, grey pivot.", nodeone::kParamFloat, 0.0, -1.0, 1.0, 0.001, nullptr, 0, 20, 200},
-    {"skn_r", "Red", "Skin red gain (linear).", nodeone::kParamFloat, 0.0, -1.0, 1.0, 0.001, nullptr, 0, 20, 204},
-    {"skn_g", "Green", "Skin green gain (linear).", nodeone::kParamFloat, 0.0, -1.0, 1.0, 0.001, nullptr, 0, 20, 208},
-    {"skn_b", "Blue", "Skin blue gain (linear).", nodeone::kParamFloat, 0.0, -1.0, 1.0, 0.001, nullptr, 0, 20, 212},
-    {"skn_rbal", "Red Balance", "Pulls red hot spots to yellow.", nodeone::kParamFloat, 0.0, 0.0, 1.0, 0.001, nullptr, 0, 20, 216},
-    {"skin_col_bypass", "Bypass Color", "Bypass skin colour.", nodeone::kParamBool, 0.0, 0.0, 1.0, 1.0, nullptr, 0, 20, 288},
+    {"trim_skin", "Skin Line", "Pull skin onto the skin tone line.", nodeone::kParamFloat, 0.0, 0.0, 1.0, 0.001, nullptr, 0, 20, 192},
+    {"skn_sat", "Skin Saturation", "Skin saturation (subtractive).", nodeone::kParamFloat, 0.0, -1.0, 1.0, 0.001, nullptr, 0, 20, 196},
+    {"skn_lum", "Skin Luminance", "Skin exposure, neutral.", nodeone::kParamFloat, 0.0, -1.0, 1.0, 0.001, nullptr, 0, 20, 200},
+    {"skn_con", "Skin Contrast", "Skin contrast, grey pivot.", nodeone::kParamFloat, 0.0, -1.0, 1.0, 0.001, nullptr, 0, 20, 204},
+    {"skn_r", "Red", "Skin red gain (linear).", nodeone::kParamFloat, 0.0, -1.0, 1.0, 0.001, nullptr, 0, 20, 208},
+    {"skn_g", "Green", "Skin green gain (linear).", nodeone::kParamFloat, 0.0, -1.0, 1.0, 0.001, nullptr, 0, 20, 212},
+    {"skn_b", "Blue", "Skin blue gain (linear).", nodeone::kParamFloat, 0.0, -1.0, 1.0, 0.001, nullptr, 0, 20, 216},
+    {"skn_rbal", "Red Balance", "Pulls red hot spots to yellow.", nodeone::kParamFloat, 0.0, 0.0, 1.0, 0.001, nullptr, 0, 20, 220},
+    {"skin_col_bypass", "Bypass Color", "Bypass skin colour.", nodeone::kParamBool, 0.0, 0.0, 1.0, 1.0, nullptr, 0, 20, 292},
     {"grp_skin_col_reset", "Reset Color", "Returns the controls of this sub-section to their default in one click, as a single undo step. Nothing outside it is touched.", nodeone::kParamPush, 0.0, 0.0, 100.0, 0.1, nullptr, 0, 20, nodeone::kNoOffset},
-    {"skin_hi", "Highlights", "Skin highlights exposure.", nodeone::kParamFloat, 0.0, -1.0, 1.0, 0.001, nullptr, 0, 21, 296},
-    {"skin_mid", "Midtones", "Skin midtones exposure.", nodeone::kParamFloat, 0.0, -1.0, 1.0, 0.001, nullptr, 0, 21, 300},
-    {"skin_sh", "Shadows", "Skin shadows exposure.", nodeone::kParamFloat, 0.0, -1.0, 1.0, 0.001, nullptr, 0, 21, 304},
-    {"skin_piv", "Zone Pivot", "Skin zone pivot.", nodeone::kParamFloat, 0.0, -3.0, 3.0, 0.01, nullptr, 0, 21, 280},
-    {"skn_zsoft", "Zone Softness", "Zone crossover softness.", nodeone::kParamFloat, 0.5, 0.0, 1.0, 0.001, nullptr, 0, 21, 272},
-    {"skin_light_bypass", "Bypass Light", "Bypass skin light.", nodeone::kParamBool, 0.0, 0.0, 1.0, 1.0, nullptr, 0, 21, 292},
+    {"skin_hi", "Highlights", "Skin highlights exposure.", nodeone::kParamFloat, 0.0, -1.0, 1.0, 0.001, nullptr, 0, 21, 300},
+    {"skin_mid", "Midtones", "Skin midtones exposure.", nodeone::kParamFloat, 0.0, -1.0, 1.0, 0.001, nullptr, 0, 21, 304},
+    {"skin_sh", "Shadows", "Skin shadows exposure.", nodeone::kParamFloat, 0.0, -1.0, 1.0, 0.001, nullptr, 0, 21, 308},
+    {"skin_piv", "Zone Pivot", "Skin zone pivot.", nodeone::kParamFloat, 0.0, -3.0, 3.0, 0.01, nullptr, 0, 21, 284},
+    {"skn_zsoft", "Zone Softness", "Zone crossover softness.", nodeone::kParamFloat, 0.5, 0.0, 1.0, 0.001, nullptr, 0, 21, 276},
+    {"skin_light_bypass", "Bypass Light", "Bypass skin light.", nodeone::kParamBool, 0.0, 0.0, 1.0, 1.0, nullptr, 0, 21, 296},
     {"grp_skin_light_reset", "Reset Light", "Returns the controls of this sub-section to their default in one click, as a single undo step. Nothing outside it is touched.", nodeone::kParamPush, 0.0, 0.0, 100.0, 0.1, nullptr, 0, 21, nodeone::kNoOffset},
     {"skin_int", "Skin Intensity", "Amount of the whole Skin section.", nodeone::kParamFloat, 1.0, 0.0, 1.0, 0.001, nullptr, 0, 18, 188},
-    {"skin_bypass", "Bypass Skin", "Bypass all skin corrections.", nodeone::kParamBool, 0.0, 0.0, 1.0, 1.0, nullptr, 0, 18, 276},
+    {"skin_bypass", "Bypass Skin", "Bypass all skin corrections.", nodeone::kParamBool, 0.0, 0.0, 1.0, 1.0, nullptr, 0, 18, 280},
     {"tx_gr_on", "Enable Grain", "Film grain.", nodeone::kParamBool, 0.0, 0.0, 1.0, 1.0, nullptr, 0, 23, nodeone::kPluginOnly},
     {"tx_gr_gauge", "Format", "Film gauge.", nodeone::kParamChoice, 1.0, 0.0, 3.0, 1.0, kOpt_tx_gr_gauge, 4, 23, nodeone::kPluginOnly},
     {"tx_gr_amt", "Amount", "Grain amount.", nodeone::kParamFloat, 1.0, 0.0, 3.0, 0.01, nullptr, 0, 23, nodeone::kPluginOnly},
@@ -13786,12 +14141,12 @@ static const nodeone::ParamSpec kParams[] = {
     {"fc_overlay", "False Color Stops", "False colour (stops).", nodeone::kParamBool, 0.0, 0.0, 1.0, 1.0, nullptr, 0, 24, 36},
     {"skin_check", "Skin Check", "Skin tone line deviation.", nodeone::kParamBool, 0.0, 0.0, 1.0, 1.0, nullptr, 0, 24, 40},
     {"legend", "Legend", "Overlay legend.", nodeone::kParamBool, 1.0, 0.0, 1.0, 1.0, nullptr, 0, 24, 44},
-    {"credits", "Credits", "MODIFIED version of OpenDRT v1.0.1 by Jed Smith, licensed GPLv3. All credit for the image rendering is his. The seven looks are OpenDRT parameter values fitted against reference LUTs generated with spektrafilm by Andrea Volpato, CC BY-SA 4.0. No LUT data is embedded. Selling this is allowed; closing it is not - any redistribution must stay GPLv3 with source. Full attribution in NOTICE.txt.", nodeone::kParamChoice, 0.0, 0.0, 9.0, 1.0, kOpt_credits, 10, -2, 320},
-    {"trial_mark", "Trial", nullptr, nodeone::kParamBool, 0.0, 0.0, 1.0, 1.0, nullptr, 0, -2, 324},
+    {"credits", "Credits", "MODIFIED version of OpenDRT v1.0.1 by Jed Smith, licensed GPLv3. All credit for the image rendering is his. The seven looks are OpenDRT parameter values fitted against reference LUTs generated with spektrafilm by Andrea Volpato, CC BY-SA 4.0. No LUT data is embedded. Selling this is allowed; closing it is not - any redistribution must stay GPLv3 with source. Full attribution in NOTICE.txt.", nodeone::kParamChoice, 0.0, 0.0, 9.0, 1.0, kOpt_credits, 10, -2, 324},
+    {"trial_mark", "Trial", nullptr, nodeone::kParamBool, 0.0, 0.0, 1.0, 1.0, nullptr, 0, -2, 328},
     {"drt_mode", "DRT", "On: the full Node DRT, display output. Off: OpenDRT is not run at all. Every other control works on the scene - white balance, look toning and white point, colour, density, trims, skin, grain - and the node outputs a log image in the input space set above (Gamut and Log Curve), like any node of a DaVinci Wide Gamut timeline, for the display transform you place after it. All controls at neutral: the picture comes out exactly as it went in. In Off a look keeps its toning and white point; its tone curve is the DRT and is not used, nor is the Tonescale menu. Output, Peak Nits and the HDR controls are not used either.", nodeone::kParamChoice, 0.0, 0.0, 1.0, 1.0, kOpt_drt_mode, 2, -2, 8},
 };
-static const char* const kAbout[] = {"NODE DRT V2.0 by Samuel Drouin.", "EXPERIMENTAL SOFTWARE, provided AS IS, WITHOUT ANY WARRANTY and with NO REFUND. You use it at your own risk: the author accepts no liability for any problem, loss or damage arising from its use. See NOTICE-NodeDRT.txt.", "V2.0: per-sub-section Reset buttons, Skin Check next to Show Mask, Highlight Density on the real highlights, stronger highlight Density. Skin Mask and Color: NODE_SKIN v11.19 by Samuel Drouin; Skin Light reads the local skin brightness (no flicker on grain).", "Modified OpenDRT v1.0.1 by Jed Smith, licensed GPLv3 — github.com/jedypod/open-display-transform. The rendering engine is his work; this plugin is a modified version and is distributed under the same licence, source included.", "Looks 1-7: parameter sets fitted against spectral print simulations by spektrafilm (Andrea Volpato, CC BY-SA 4.0, github.com/andreavolpato/spektrafilm); v2 refits their tone curves for a continuous shoulder. No LUT data is embedded.", "Subtractive saturation model by Nikita Petrovich, MIT licence — the Chroma control in the Color group. See MIT-SubtractiveSaturation.txt.", "Skin key: OKLab probe by Bjorn Ottosson (public domain / MIT), written from the published formulas.", "Grain: computed by the plugin on the log image before the display rendering. Strengths and gauge ratios measured on the grain model of spektrafilm (Andrea Volpato); overall level from Kodak published RMS granularity. No code or data of another product is included.", "Density: from RELIEF by Samuel Drouin - density by zone and by colour, with hue windows in Oklab by Bjorn Ottosson (public domain / MIT), written from the published formulas.", "OpenFX support library: Academy Software Foundation, BSD 3-Clause.",  nullptr};
-static_assert(sizeof(DctlParams) == 340, "parameter block size");
+static const char* const kAbout[] = {"NODE DRT V2.0 by Samuel Drouin.", "EXPERIMENTAL SOFTWARE, provided AS IS, WITHOUT ANY WARRANTY and with NO REFUND. You use it at your own risk: the author accepts no liability for any problem, loss or damage arising from its use. See NOTICE-NodeDRT.txt.", "V2.0: per-sub-section Reset buttons, Skin Check next to Show Mask, Highlight Density on the real highlights, stronger highlight Density. Skin Mask and Color: NODE_SKIN v11.19 by Samuel Drouin, with Skin Line; Skin Light reads the local skin brightness (no flicker on grain).", "Modified OpenDRT v1.0.1 by Jed Smith, licensed GPLv3 — github.com/jedypod/open-display-transform. The rendering engine is his work; this plugin is a modified version and is distributed under the same licence, source included.", "Looks 1-7: parameter sets fitted against spectral print simulations by spektrafilm (Andrea Volpato, CC BY-SA 4.0, github.com/andreavolpato/spektrafilm); v2 refits their tone curves for a continuous shoulder. No LUT data is embedded.", "Subtractive saturation model by Nikita Petrovich, MIT licence — the Chroma control in the Color group. See MIT-SubtractiveSaturation.txt.", "Skin key: OKLab probe by Bjorn Ottosson (public domain / MIT), written from the published formulas.", "Grain: computed by the plugin on the log image before the display rendering. Strengths and gauge ratios measured on the grain model of spektrafilm (Andrea Volpato); overall level from Kodak published RMS granularity. No code or data of another product is included.", "Density: from RELIEF by Samuel Drouin - density by zone and by colour, with hue windows in Oklab by Bjorn Ottosson (public domain / MIT), written from the published formulas.", "OpenFX support library: Academy Software Foundation, BSD 3-Clause.",  nullptr};
+static_assert(sizeof(DctlParams) == 344, "parameter block size");
 static_assert(offsetof(DctlParams, in_gamut) == 0, "offset of in_gamut");
 static_assert(sizeof(DctlParams::in_gamut) == 4 && ::dctl::is_same<decltype(DctlParams::in_gamut), int>::value, "type of in_gamut");
 static_assert(offsetof(DctlParams, in_oetf) == 4, "offset of in_oetf");
@@ -13888,79 +14243,81 @@ static_assert(offsetof(DctlParams, trim_mp_pv) == 184, "offset of trim_mp_pv");
 static_assert(sizeof(DctlParams::trim_mp_pv) == 4 && ::dctl::is_same<decltype(DctlParams::trim_mp_pv), float>::value, "type of trim_mp_pv");
 static_assert(offsetof(DctlParams, skin_int) == 188, "offset of skin_int");
 static_assert(sizeof(DctlParams::skin_int) == 4 && ::dctl::is_same<decltype(DctlParams::skin_int), float>::value, "type of skin_int");
-static_assert(offsetof(DctlParams, skn_sat) == 192, "offset of skn_sat");
+static_assert(offsetof(DctlParams, trim_skin) == 192, "offset of trim_skin");
+static_assert(sizeof(DctlParams::trim_skin) == 4 && ::dctl::is_same<decltype(DctlParams::trim_skin), float>::value, "type of trim_skin");
+static_assert(offsetof(DctlParams, skn_sat) == 196, "offset of skn_sat");
 static_assert(sizeof(DctlParams::skn_sat) == 4 && ::dctl::is_same<decltype(DctlParams::skn_sat), float>::value, "type of skn_sat");
-static_assert(offsetof(DctlParams, skn_lum) == 196, "offset of skn_lum");
+static_assert(offsetof(DctlParams, skn_lum) == 200, "offset of skn_lum");
 static_assert(sizeof(DctlParams::skn_lum) == 4 && ::dctl::is_same<decltype(DctlParams::skn_lum), float>::value, "type of skn_lum");
-static_assert(offsetof(DctlParams, skn_con) == 200, "offset of skn_con");
+static_assert(offsetof(DctlParams, skn_con) == 204, "offset of skn_con");
 static_assert(sizeof(DctlParams::skn_con) == 4 && ::dctl::is_same<decltype(DctlParams::skn_con), float>::value, "type of skn_con");
-static_assert(offsetof(DctlParams, skn_r) == 204, "offset of skn_r");
+static_assert(offsetof(DctlParams, skn_r) == 208, "offset of skn_r");
 static_assert(sizeof(DctlParams::skn_r) == 4 && ::dctl::is_same<decltype(DctlParams::skn_r), float>::value, "type of skn_r");
-static_assert(offsetof(DctlParams, skn_g) == 208, "offset of skn_g");
+static_assert(offsetof(DctlParams, skn_g) == 212, "offset of skn_g");
 static_assert(sizeof(DctlParams::skn_g) == 4 && ::dctl::is_same<decltype(DctlParams::skn_g), float>::value, "type of skn_g");
-static_assert(offsetof(DctlParams, skn_b) == 212, "offset of skn_b");
+static_assert(offsetof(DctlParams, skn_b) == 216, "offset of skn_b");
 static_assert(sizeof(DctlParams::skn_b) == 4 && ::dctl::is_same<decltype(DctlParams::skn_b), float>::value, "type of skn_b");
-static_assert(offsetof(DctlParams, skn_rbal) == 216, "offset of skn_rbal");
+static_assert(offsetof(DctlParams, skn_rbal) == 220, "offset of skn_rbal");
 static_assert(sizeof(DctlParams::skn_rbal) == 4 && ::dctl::is_same<decltype(DctlParams::skn_rbal), float>::value, "type of skn_rbal");
-static_assert(offsetof(DctlParams, skn_sel) == 220, "offset of skn_sel");
+static_assert(offsetof(DctlParams, skn_sel) == 224, "offset of skn_sel");
 static_assert(sizeof(DctlParams::skn_sel) == 4 && ::dctl::is_same<decltype(DctlParams::skn_sel), float>::value, "type of skn_sel");
-static_assert(offsetof(DctlParams, skn_soft) == 224, "offset of skn_soft");
+static_assert(offsetof(DctlParams, skn_soft) == 228, "offset of skn_soft");
 static_assert(sizeof(DctlParams::skn_soft) == 4 && ::dctl::is_same<decltype(DctlParams::skn_soft), float>::value, "type of skn_soft");
-static_assert(offsetof(DctlParams, skn_hue) == 228, "offset of skn_hue");
+static_assert(offsetof(DctlParams, skn_hue) == 232, "offset of skn_hue");
 static_assert(sizeof(DctlParams::skn_hue) == 4 && ::dctl::is_same<decltype(DctlParams::skn_hue), float>::value, "type of skn_hue");
-static_assert(offsetof(DctlParams, skn_wide) == 232, "offset of skn_wide");
+static_assert(offsetof(DctlParams, skn_wide) == 236, "offset of skn_wide");
 static_assert(sizeof(DctlParams::skn_wide) == 4 && ::dctl::is_same<decltype(DctlParams::skn_wide), float>::value, "type of skn_wide");
-static_assert(offsetof(DctlParams, skn_bal) == 236, "offset of skn_bal");
+static_assert(offsetof(DctlParams, skn_bal) == 240, "offset of skn_bal");
 static_assert(sizeof(DctlParams::skn_bal) == 4 && ::dctl::is_same<decltype(DctlParams::skn_bal), float>::value, "type of skn_bal");
-static_assert(offsetof(DctlParams, skn_tilt) == 240, "offset of skn_tilt");
+static_assert(offsetof(DctlParams, skn_tilt) == 244, "offset of skn_tilt");
 static_assert(sizeof(DctlParams::skn_tilt) == 4 && ::dctl::is_same<decltype(DctlParams::skn_tilt), float>::value, "type of skn_tilt");
-static_assert(offsetof(DctlParams, skn_rec) == 244, "offset of skn_rec");
+static_assert(offsetof(DctlParams, skn_rec) == 248, "offset of skn_rec");
 static_assert(sizeof(DctlParams::skn_rec) == 4 && ::dctl::is_same<decltype(DctlParams::skn_rec), float>::value, "type of skn_rec");
-static_assert(offsetof(DctlParams, skn_clo) == 248, "offset of skn_clo");
+static_assert(offsetof(DctlParams, skn_clo) == 252, "offset of skn_clo");
 static_assert(sizeof(DctlParams::skn_clo) == 4 && ::dctl::is_same<decltype(DctlParams::skn_clo), float>::value, "type of skn_clo");
-static_assert(offsetof(DctlParams, skn_chi) == 252, "offset of skn_chi");
+static_assert(offsetof(DctlParams, skn_chi) == 256, "offset of skn_chi");
 static_assert(sizeof(DctlParams::skn_chi) == 4 && ::dctl::is_same<decltype(DctlParams::skn_chi), float>::value, "type of skn_chi");
-static_assert(offsetof(DctlParams, skn_llo) == 256, "offset of skn_llo");
+static_assert(offsetof(DctlParams, skn_llo) == 260, "offset of skn_llo");
 static_assert(sizeof(DctlParams::skn_llo) == 4 && ::dctl::is_same<decltype(DctlParams::skn_llo), float>::value, "type of skn_llo");
-static_assert(offsetof(DctlParams, skn_lhi) == 260, "offset of skn_lhi");
+static_assert(offsetof(DctlParams, skn_lhi) == 264, "offset of skn_lhi");
 static_assert(sizeof(DctlParams::skn_lhi) == 4 && ::dctl::is_same<decltype(DctlParams::skn_lhi), float>::value, "type of skn_lhi");
-static_assert(offsetof(DctlParams, skn_mop) == 264, "offset of skn_mop");
+static_assert(offsetof(DctlParams, skn_mop) == 268, "offset of skn_mop");
 static_assert(sizeof(DctlParams::skn_mop) == 4 && ::dctl::is_same<decltype(DctlParams::skn_mop), float>::value, "type of skn_mop");
-static_assert(offsetof(DctlParams, skn_ckm) == 268, "offset of skn_ckm");
+static_assert(offsetof(DctlParams, skn_ckm) == 272, "offset of skn_ckm");
 static_assert(sizeof(DctlParams::skn_ckm) == 4 && ::dctl::is_same<decltype(DctlParams::skn_ckm), int>::value, "type of skn_ckm");
-static_assert(offsetof(DctlParams, skn_zsoft) == 272, "offset of skn_zsoft");
+static_assert(offsetof(DctlParams, skn_zsoft) == 276, "offset of skn_zsoft");
 static_assert(sizeof(DctlParams::skn_zsoft) == 4 && ::dctl::is_same<decltype(DctlParams::skn_zsoft), float>::value, "type of skn_zsoft");
-static_assert(offsetof(DctlParams, skin_bypass) == 276, "offset of skin_bypass");
+static_assert(offsetof(DctlParams, skin_bypass) == 280, "offset of skin_bypass");
 static_assert(sizeof(DctlParams::skin_bypass) == 4 && ::dctl::is_same<decltype(DctlParams::skin_bypass), int>::value, "type of skin_bypass");
-static_assert(offsetof(DctlParams, skin_piv) == 280, "offset of skin_piv");
+static_assert(offsetof(DctlParams, skin_piv) == 284, "offset of skin_piv");
 static_assert(sizeof(DctlParams::skin_piv) == 4 && ::dctl::is_same<decltype(DctlParams::skin_piv), float>::value, "type of skin_piv");
-static_assert(offsetof(DctlParams, skin_zones) == 284, "offset of skin_zones");
+static_assert(offsetof(DctlParams, skin_zones) == 288, "offset of skin_zones");
 static_assert(sizeof(DctlParams::skin_zones) == 4 && ::dctl::is_same<decltype(DctlParams::skin_zones), int>::value, "type of skin_zones");
-static_assert(offsetof(DctlParams, skin_col_bypass) == 288, "offset of skin_col_bypass");
+static_assert(offsetof(DctlParams, skin_col_bypass) == 292, "offset of skin_col_bypass");
 static_assert(sizeof(DctlParams::skin_col_bypass) == 4 && ::dctl::is_same<decltype(DctlParams::skin_col_bypass), int>::value, "type of skin_col_bypass");
-static_assert(offsetof(DctlParams, skin_light_bypass) == 292, "offset of skin_light_bypass");
+static_assert(offsetof(DctlParams, skin_light_bypass) == 296, "offset of skin_light_bypass");
 static_assert(sizeof(DctlParams::skin_light_bypass) == 4 && ::dctl::is_same<decltype(DctlParams::skin_light_bypass), int>::value, "type of skin_light_bypass");
-static_assert(offsetof(DctlParams, skin_hi) == 296, "offset of skin_hi");
+static_assert(offsetof(DctlParams, skin_hi) == 300, "offset of skin_hi");
 static_assert(sizeof(DctlParams::skin_hi) == 4 && ::dctl::is_same<decltype(DctlParams::skin_hi), float>::value, "type of skin_hi");
-static_assert(offsetof(DctlParams, skin_mid) == 300, "offset of skin_mid");
+static_assert(offsetof(DctlParams, skin_mid) == 304, "offset of skin_mid");
 static_assert(sizeof(DctlParams::skin_mid) == 4 && ::dctl::is_same<decltype(DctlParams::skin_mid), float>::value, "type of skin_mid");
-static_assert(offsetof(DctlParams, skin_sh) == 304, "offset of skin_sh");
+static_assert(offsetof(DctlParams, skin_sh) == 308, "offset of skin_sh");
 static_assert(sizeof(DctlParams::skin_sh) == 4 && ::dctl::is_same<decltype(DctlParams::skin_sh), float>::value, "type of skin_sh");
-static_assert(offsetof(DctlParams, tone_curve_bypass) == 308, "offset of tone_curve_bypass");
+static_assert(offsetof(DctlParams, tone_curve_bypass) == 312, "offset of tone_curve_bypass");
 static_assert(sizeof(DctlParams::tone_curve_bypass) == 4 && ::dctl::is_same<decltype(DctlParams::tone_curve_bypass), int>::value, "type of tone_curve_bypass");
-static_assert(offsetof(DctlParams, tonescale_preset) == 312, "offset of tonescale_preset");
+static_assert(offsetof(DctlParams, tonescale_preset) == 316, "offset of tonescale_preset");
 static_assert(sizeof(DctlParams::tonescale_preset) == 4 && ::dctl::is_same<decltype(DctlParams::tonescale_preset), int>::value, "type of tonescale_preset");
-static_assert(offsetof(DctlParams, ts_intensity) == 316, "offset of ts_intensity");
+static_assert(offsetof(DctlParams, ts_intensity) == 320, "offset of ts_intensity");
 static_assert(sizeof(DctlParams::ts_intensity) == 4 && ::dctl::is_same<decltype(DctlParams::ts_intensity), float>::value, "type of ts_intensity");
-static_assert(offsetof(DctlParams, credits) == 320, "offset of credits");
+static_assert(offsetof(DctlParams, credits) == 324, "offset of credits");
 static_assert(sizeof(DctlParams::credits) == 4 && ::dctl::is_same<decltype(DctlParams::credits), int>::value, "type of credits");
-static_assert(offsetof(DctlParams, trial_mark) == 324, "offset of trial_mark");
+static_assert(offsetof(DctlParams, trial_mark) == 328, "offset of trial_mark");
 static_assert(sizeof(DctlParams::trial_mark) == 4 && ::dctl::is_same<decltype(DctlParams::trial_mark), int>::value, "type of trial_mark");
-static_assert(offsetof(DctlParams, display_encoding_preset) == 328, "offset of display_encoding_preset");
+static_assert(offsetof(DctlParams, display_encoding_preset) == 332, "offset of display_encoding_preset");
 static_assert(sizeof(DctlParams::display_encoding_preset) == 4 && ::dctl::is_same<decltype(DctlParams::display_encoding_preset), int>::value, "type of display_encoding_preset");
-static_assert(offsetof(DctlParams, look_intensity) == 332, "offset of look_intensity");
+static_assert(offsetof(DctlParams, look_intensity) == 336, "offset of look_intensity");
 static_assert(sizeof(DctlParams::look_intensity) == 4 && ::dctl::is_same<decltype(DctlParams::look_intensity), float>::value, "type of look_intensity");
-static_assert(offsetof(DctlParams, tone_intensity) == 336, "offset of tone_intensity");
+static_assert(offsetof(DctlParams, tone_intensity) == 340, "offset of tone_intensity");
 static_assert(sizeof(DctlParams::tone_intensity) == 4 && ::dctl::is_same<decltype(DctlParams::tone_intensity), float>::value, "type of tone_intensity");
 } // namespace nodeone_drt
 namespace nodeone {
@@ -13970,7 +14327,7 @@ const PluginDef kPlugin_drt = {
     "NODE_DRT — display rendering transform. Modified OpenDRT v1.0.1 by Jed Smith, GPLv3, with film look presets fitted against spektrafilm references. Workflow: DaVinci YRGB (not Color Managed), timeline DaVinci Wide Gamut / Intermediate.",
     3, 0,
     nodeone_drt::kGroups, 25,
-    nodeone_drt::kParams, 141,
+    nodeone_drt::kParams, 142,
     sizeof(nodeone_drt::DctlParams),
     nodeone_drt::kMetalSource, "node_one_main",
     &nodeone_drt::cpu_render,
