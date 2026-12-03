@@ -166,6 +166,7 @@ enum { look0, look1, look2, look3, look4, look5, look6, look7 };
 enum { ptn0, ptn1, ptn2, ptn3, ptn4, ptn5, ptn6, ptn7, ptn8 };
 enum { wb0, wb1, wb2, wb3, wb4, wb5, wb6, wb7, wb8, wb9, wb10, wb11, wb12, wb13, wb14, wb15, wb16, wb17 };
 enum { _cwp0, _cwp1, _cwp2, _cwp3, _cwp4 };
+enum { ckDay, ckShade, ckGolden, ckBlue, ckTung };
 enum { tsprst0, tsprst1, tsprst2, tsprst3, tsprst4, tsprst5, tsprst6, tsprst7, tsprst8, tsprst9 };
 enum { cr0, cr1, cr2, cr3, cr4, cr5, cr6, cr7, cr8, cr9 };
 enum { rec1886, srgb, displayp3, rec2100pq, rec2100hlg, dolbypq };
@@ -217,21 +218,30 @@ struct DctlParams {
     float trim_hs;
     float trim_mp;
     float trim_mp_pv;
-    float trim_skin;
     float skin_int;
+    float skn_sat;
+    float skn_lum;
+    float skn_con;
+    float skn_r;
+    float skn_g;
+    float skn_b;
+    float skn_rbal;
+    float skn_sel;
+    float skn_soft;
+    float skn_hue;
+    float skn_wide;
+    float skn_bal;
+    float skn_tilt;
+    float skn_rec;
+    float skn_clo;
+    float skn_chi;
+    float skn_llo;
+    float skn_lhi;
+    float skn_mop;
+    int skn_ckm;
+    float skn_zsoft;
     int skin_bypass;
-    float skin_r;
-    float skin_g;
-    float skin_b;
-    float trim_skin_sat;
     float skin_piv;
-    float skin_soft;
-    float skin_mhue;
-    float skin_msl;
-    float skin_msx;
-    float skin_mdk;
-    float skin_medge;
-    float skin_mhc;
     int skin_zones;
     int skin_col_bypass;
     int skin_light_bypass;
@@ -482,80 +492,125 @@ struct DctlParams {
 #else
 #define NODEONE_PV_trim_mp_pv (P_.trim_mp_pv)
 #endif
-#ifdef NODEONE_SPEC_trim_skin
-#define NODEONE_PV_trim_skin (NODEONE_SPEC_trim_skin)
-#else
-#define NODEONE_PV_trim_skin (P_.trim_skin)
-#endif
 #ifdef NODEONE_SPEC_skin_int
 #define NODEONE_PV_skin_int (NODEONE_SPEC_skin_int)
 #else
 #define NODEONE_PV_skin_int (P_.skin_int)
+#endif
+#ifdef NODEONE_SPEC_skn_sat
+#define NODEONE_PV_skn_sat (NODEONE_SPEC_skn_sat)
+#else
+#define NODEONE_PV_skn_sat (P_.skn_sat)
+#endif
+#ifdef NODEONE_SPEC_skn_lum
+#define NODEONE_PV_skn_lum (NODEONE_SPEC_skn_lum)
+#else
+#define NODEONE_PV_skn_lum (P_.skn_lum)
+#endif
+#ifdef NODEONE_SPEC_skn_con
+#define NODEONE_PV_skn_con (NODEONE_SPEC_skn_con)
+#else
+#define NODEONE_PV_skn_con (P_.skn_con)
+#endif
+#ifdef NODEONE_SPEC_skn_r
+#define NODEONE_PV_skn_r (NODEONE_SPEC_skn_r)
+#else
+#define NODEONE_PV_skn_r (P_.skn_r)
+#endif
+#ifdef NODEONE_SPEC_skn_g
+#define NODEONE_PV_skn_g (NODEONE_SPEC_skn_g)
+#else
+#define NODEONE_PV_skn_g (P_.skn_g)
+#endif
+#ifdef NODEONE_SPEC_skn_b
+#define NODEONE_PV_skn_b (NODEONE_SPEC_skn_b)
+#else
+#define NODEONE_PV_skn_b (P_.skn_b)
+#endif
+#ifdef NODEONE_SPEC_skn_rbal
+#define NODEONE_PV_skn_rbal (NODEONE_SPEC_skn_rbal)
+#else
+#define NODEONE_PV_skn_rbal (P_.skn_rbal)
+#endif
+#ifdef NODEONE_SPEC_skn_sel
+#define NODEONE_PV_skn_sel (NODEONE_SPEC_skn_sel)
+#else
+#define NODEONE_PV_skn_sel (P_.skn_sel)
+#endif
+#ifdef NODEONE_SPEC_skn_soft
+#define NODEONE_PV_skn_soft (NODEONE_SPEC_skn_soft)
+#else
+#define NODEONE_PV_skn_soft (P_.skn_soft)
+#endif
+#ifdef NODEONE_SPEC_skn_hue
+#define NODEONE_PV_skn_hue (NODEONE_SPEC_skn_hue)
+#else
+#define NODEONE_PV_skn_hue (P_.skn_hue)
+#endif
+#ifdef NODEONE_SPEC_skn_wide
+#define NODEONE_PV_skn_wide (NODEONE_SPEC_skn_wide)
+#else
+#define NODEONE_PV_skn_wide (P_.skn_wide)
+#endif
+#ifdef NODEONE_SPEC_skn_bal
+#define NODEONE_PV_skn_bal (NODEONE_SPEC_skn_bal)
+#else
+#define NODEONE_PV_skn_bal (P_.skn_bal)
+#endif
+#ifdef NODEONE_SPEC_skn_tilt
+#define NODEONE_PV_skn_tilt (NODEONE_SPEC_skn_tilt)
+#else
+#define NODEONE_PV_skn_tilt (P_.skn_tilt)
+#endif
+#ifdef NODEONE_SPEC_skn_rec
+#define NODEONE_PV_skn_rec (NODEONE_SPEC_skn_rec)
+#else
+#define NODEONE_PV_skn_rec (P_.skn_rec)
+#endif
+#ifdef NODEONE_SPEC_skn_clo
+#define NODEONE_PV_skn_clo (NODEONE_SPEC_skn_clo)
+#else
+#define NODEONE_PV_skn_clo (P_.skn_clo)
+#endif
+#ifdef NODEONE_SPEC_skn_chi
+#define NODEONE_PV_skn_chi (NODEONE_SPEC_skn_chi)
+#else
+#define NODEONE_PV_skn_chi (P_.skn_chi)
+#endif
+#ifdef NODEONE_SPEC_skn_llo
+#define NODEONE_PV_skn_llo (NODEONE_SPEC_skn_llo)
+#else
+#define NODEONE_PV_skn_llo (P_.skn_llo)
+#endif
+#ifdef NODEONE_SPEC_skn_lhi
+#define NODEONE_PV_skn_lhi (NODEONE_SPEC_skn_lhi)
+#else
+#define NODEONE_PV_skn_lhi (P_.skn_lhi)
+#endif
+#ifdef NODEONE_SPEC_skn_mop
+#define NODEONE_PV_skn_mop (NODEONE_SPEC_skn_mop)
+#else
+#define NODEONE_PV_skn_mop (P_.skn_mop)
+#endif
+#ifdef NODEONE_SPEC_skn_ckm
+#define NODEONE_PV_skn_ckm (NODEONE_SPEC_skn_ckm)
+#else
+#define NODEONE_PV_skn_ckm (P_.skn_ckm)
+#endif
+#ifdef NODEONE_SPEC_skn_zsoft
+#define NODEONE_PV_skn_zsoft (NODEONE_SPEC_skn_zsoft)
+#else
+#define NODEONE_PV_skn_zsoft (P_.skn_zsoft)
 #endif
 #ifdef NODEONE_SPEC_skin_bypass
 #define NODEONE_PV_skin_bypass (NODEONE_SPEC_skin_bypass)
 #else
 #define NODEONE_PV_skin_bypass (P_.skin_bypass)
 #endif
-#ifdef NODEONE_SPEC_skin_r
-#define NODEONE_PV_skin_r (NODEONE_SPEC_skin_r)
-#else
-#define NODEONE_PV_skin_r (P_.skin_r)
-#endif
-#ifdef NODEONE_SPEC_skin_g
-#define NODEONE_PV_skin_g (NODEONE_SPEC_skin_g)
-#else
-#define NODEONE_PV_skin_g (P_.skin_g)
-#endif
-#ifdef NODEONE_SPEC_skin_b
-#define NODEONE_PV_skin_b (NODEONE_SPEC_skin_b)
-#else
-#define NODEONE_PV_skin_b (P_.skin_b)
-#endif
-#ifdef NODEONE_SPEC_trim_skin_sat
-#define NODEONE_PV_trim_skin_sat (NODEONE_SPEC_trim_skin_sat)
-#else
-#define NODEONE_PV_trim_skin_sat (P_.trim_skin_sat)
-#endif
 #ifdef NODEONE_SPEC_skin_piv
 #define NODEONE_PV_skin_piv (NODEONE_SPEC_skin_piv)
 #else
 #define NODEONE_PV_skin_piv (P_.skin_piv)
-#endif
-#ifdef NODEONE_SPEC_skin_soft
-#define NODEONE_PV_skin_soft (NODEONE_SPEC_skin_soft)
-#else
-#define NODEONE_PV_skin_soft (P_.skin_soft)
-#endif
-#ifdef NODEONE_SPEC_skin_mhue
-#define NODEONE_PV_skin_mhue (NODEONE_SPEC_skin_mhue)
-#else
-#define NODEONE_PV_skin_mhue (P_.skin_mhue)
-#endif
-#ifdef NODEONE_SPEC_skin_msl
-#define NODEONE_PV_skin_msl (NODEONE_SPEC_skin_msl)
-#else
-#define NODEONE_PV_skin_msl (P_.skin_msl)
-#endif
-#ifdef NODEONE_SPEC_skin_msx
-#define NODEONE_PV_skin_msx (NODEONE_SPEC_skin_msx)
-#else
-#define NODEONE_PV_skin_msx (P_.skin_msx)
-#endif
-#ifdef NODEONE_SPEC_skin_mdk
-#define NODEONE_PV_skin_mdk (NODEONE_SPEC_skin_mdk)
-#else
-#define NODEONE_PV_skin_mdk (P_.skin_mdk)
-#endif
-#ifdef NODEONE_SPEC_skin_medge
-#define NODEONE_PV_skin_medge (NODEONE_SPEC_skin_medge)
-#else
-#define NODEONE_PV_skin_medge (P_.skin_medge)
-#endif
-#ifdef NODEONE_SPEC_skin_mhc
-#define NODEONE_PV_skin_mhc (NODEONE_SPEC_skin_mhc)
-#else
-#define NODEONE_PV_skin_mhc (P_.skin_mhc)
 #endif
 #ifdef NODEONE_SPEC_skin_zones
 #define NODEONE_PV_skin_zones (NODEONE_SPEC_skin_zones)
@@ -628,6 +683,27 @@ struct DctlParams {
 #define NODEONE_PV_tone_intensity (P_.tone_intensity)
 #endif
 #line 1 "NODE_DRT.dctl"
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -2812,231 +2888,8 @@ __DEVICE__ float3 ok_lab_to_rgb(float3 lab, dctl_float3x3 from_lms) {
 #define SKL_B2 1.25f
 #define SKL_T 1.5f
 #define SKL_K 4.2f
-__DEVICE__ float2 skin_dev(float3 c709) {
-  const float A0 = -0.012061f, B0 = 0.014794f;
-  const float rac = 0.73728f, rbc = 0.67559f;     
-  const float3 pq = skchk_probe(c709);
-  const float Ln = _fmaxf(pq.z, 1.0e-4f);
-  const float an = pq.x/Ln - A0, bn = pq.y/Ln - B0;
-  const float uc = an*rac + bn*rbc, vc = bn*rac - an*rbc;
-  const float nc = _sqrtf(uc*uc + vc*vc);
-  const float phi = _atan2f(vc, uc);
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  const float3 klab = ovl_oklab(c709);
-  const float kC = _sqrtf(klab.y*klab.y + klab.z*klab.z);
-  const float cr = kC/_fmaxf(klab.x, 1.0e-4f);
-  float w = smootherstep(0.015f, 0.05f, cr)*(1.0f - smootherstep(0.24f, 0.34f, cr));
-  w *= smootherstep(0.004f, 0.020f, fmaxf3(c709));
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  w *= phi >= 0.0f ? 1.0f - smootherstep(0.2094f, 0.5236f, phi)
-                   : 1.0f - smootherstep(0.2618f, 0.7854f, -phi);
-  return make_float2(phi, w);
-}
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-__DEVICE__ float atan2_mask(float y, float x) {
-  const float ax = _fabs(x), ay = _fabs(y);
-  const float mx = _fmaxf(ax, ay), mn = _fminf(ax, ay);
-  if (mx <= 0.0f) return 0.0f;
-  const float a = mn/mx, s = a*a;
-  float r = a*(0.99997726f + s*(-0.33262347f + s*(0.19354346f + s*(-0.11643287f + s*(0.05265332f + s*(-0.01172120f))))));
-  if (ay > ax) r = 1.57079633f - r;
-  if (x < 0.0f) r = 3.14159265f - r;
-  return y < 0.0f ? -r : r;
-}
-
-__DEVICE__ float2 skin_feat(float3 c709) {
-  const float A0 = -0.012061f, B0 = 0.014794f;
-  const float rac = 0.73728f, rbc = 0.67559f;
-  const float3 pq = skchk_probe(c709);
-  const float Ln = _fmaxf(pq.z, 1.0e-4f);
-  const float an = pq.x/Ln - A0, bn = pq.y/Ln - B0;
-  const float uc = an*rac + bn*rbc, vc = bn*rac - an*rbc;
-  return make_float2(atan2_mask(vc, uc), _sqrtf(an*an + bn*bn)*1.0243f);
-}
-
-
-
-
-
-
-
-
-
-#define HS_REC_HI 0.2f   
-__DEVICE__ float skin_win_s(float2 fe, float soft, float hr, float sl, float sx) {
-  
-  
-  
-  const float phi = fe.x, cr = fe.y;
-  
-  
-  
-  
-  const float ky = hr >= 0.0f ? 1.0f + 1.5f*hr : 1.0f + 0.6f*hr;
-  const float km = hr >= 0.0f ? 1.0f + 0.8f*hr : 1.0f + 0.5f*hr;
-  const float lo = sl >= 0.0f ? 1.0f - 0.75f*sl : 1.0f - 0.6f*sl;
-  const float hi = sx >= 0.0f ? 1.0f + HS_REC_HI*sx : 1.0f + 0.4f*sx;
-  const float f = _exp2f(_fminf(soft - 0.5f, 0.0f)*3.0f);
-  const float h = _clampf((soft - 0.5f)*2.0f, 0.0f, 1.0f);
-  const float c0 = _fmaxf(0.0475f - 0.0175f*f - 0.013f*h, 0.002f), c1 = 0.0475f + 0.0175f*f;
-  const float c2 = 0.29f - 0.05f*f, c3 = 0.29f + 0.05f*f + 0.30f*h;
-  const float y0 = _fmaxf(0.3491f - 0.1745f*f, 0.03f), y1 = 0.3491f + 0.1745f*f + 0.60f*h;
-  const float m0 = _fmaxf(0.8727f - 0.2618f*f, 0.08f), m1 = 0.8727f + 0.2618f*f + 1.20f*h;
-  float w = smootherstep(c0*lo, c1*lo, cr)*(1.0f - smootherstep(c2*hi, c3*hi, cr));
-  w *= phi >= 0.0f ? 1.0f - smootherstep(y0*ky, y1*ky, phi)
-                   : 1.0f - smootherstep(m0*km, m1*km, -phi);
-  return w;
-}
-
-
-
-
-
-
-
-
-
-
-__DEVICE__ float skin_win_l(float2 fe, float soft, float hr, float sl, float sx) {
-  const float phi = fe.x, cr = fe.y;
-  
-  
-  
-  
-  const float ky = hr >= 0.0f ? 1.0f + 1.5f*hr : 1.0f + 0.6f*hr;
-  const float km = hr >= 0.0f ? 1.0f + 0.8f*hr : 1.0f + 0.5f*hr;
-  const float lo = sl >= 0.0f ? 1.0f - 0.75f*sl : 1.0f - 0.6f*sl;
-  const float hi = sx >= 0.0f ? 1.0f + 0.8f*sx : 1.0f + 0.4f*sx;
-  const float f = _exp2f(_fminf(soft - 0.5f, 0.0f)*3.0f);
-  const float h = _clampf((soft - 0.5f)*2.0f, 0.0f, 1.0f);
-  const float c0 = _fmaxf(0.0475f - 0.0175f*f - 0.013f*h, 0.002f), c1 = 0.0475f + 0.0175f*f;
-  const float c2 = 0.29f - 0.05f*f, c3 = 0.29f + 0.05f*f + 0.40f*h;
-  const float y0 = _fmaxf(0.3054f - 0.2182f*f, 0.03f), y1 = 0.3054f + 0.2182f*f + 0.80f*h;
-  const float m0 = _fmaxf(1.10f - 0.3927f*f, 0.08f), m1 = 1.10f + 0.3927f*f + 1.60f*h;   
-  float w = smootherstep(c0*lo, c1*lo, cr)*(1.0f - smootherstep(c2*hi, c3*hi, cr));
-  w *= phi >= 0.0f ? 1.0f - smootherstep(y0*ky, y1*ky, phi)
-                   : 1.0f - smootherstep(m0*km, m1*km, -phi);
-  return w;
-}
-
-__DEVICE__ float3 skin_line(float3 rgb, int p3, float k, float wsp) {
-  const dctl_float3x3 to_lms = p3 ? ok_p3_to_lms : ok_rec709_to_lms;
-  const dctl_float3x3 from_lms = p3 ? ok_lms_to_p3 : ok_lms_to_rec709;
-  const float3 c709 = p3 ? vdot(matrix_p3_to_rec709_d65, rgb) : rgb;
-  const float2 d0 = skin_dev(c709);
-  
-  
-  
-  
-  
-  const float3 sl_lab = ovl_oklab(c709);
-  const float sl_cr = _sqrtf(sl_lab.y*sl_lab.y + sl_lab.z*sl_lab.z)/_fmaxf(sl_lab.x, 1.0e-4f);
-  const float sl_g = smootherstep(0.015f, 0.05f, sl_cr)*(1.0f - smootherstep(0.24f, 0.34f, sl_cr))
-                   * smootherstep(0.004f, 0.020f, fmaxf3(c709));
-  
-  
-  
-  const float wm = _clampf(wsp, 0.0f, 1.0f);
-  const float kw = k*(1.0f - (1.0f - wm)*(1.0f - wm))*sl_g;
-  if (kw <= 0.0f) return rgb;
-  
-  const float3 yw = p3 ? make_float3(0.228974640369f, 0.691738605499f, 0.079286918044f)
-                       : make_float3(0.212639078498f, 0.715168714523f, 0.072192311287f);
-  const float Y0 = yw.x*rgb.x + yw.y*rgb.y + yw.z*rgb.z;
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  const float sl_l0 = 0.44f, sl_l1 = 0.87f;
-  const float sl_b = 1.0f - smootherstep(sl_l0, sl_l1, _fabs(d0.x));
-  const float target = d0.x - kw*d0.x*sl_b;
-  float3 c = rgb;
-  for (int it = 0; it < 3; ++it) {
-    const float cur = it == 0 ? d0.x : skin_dev(p3 ? vdot(matrix_p3_to_rec709_d65, c) : c).x;
-    const float dh = target - cur;
-    const float3 lab = ok_rgb_to_lab(c, to_lms);
-    const float cs = _cosf(dh), sn = _sinf(dh);
-    c = ok_lab_to_rgb(make_float3(lab.x, lab.y*cs - lab.z*sn, lab.y*sn + lab.z*cs), from_lms);
-  }
-  
-  const float Y1 = yw.x*c.x + yw.y*c.y + yw.z*c.z;
-  if (Y1 > 1.0e-9f) c = c*(Y0/Y1);
-  return c;
-}
 
 
 
@@ -3170,170 +3023,461 @@ __DEVICE__ float ts_mix(float a, float b, float k) {
 
 
 
-#define SKM_TAPS 17
-#define SKM_R1 0.5f
-__DEVICE__ float3 skin_proxy_p3(float3 code, int tf, dctl_float3x3 pre, float rs_sa, float3 rs_w) {
-  float3 c = vdot(pre, linearize(code, tf));
-  const float L = c.x*rs_w.x + c.y*rs_w.y + c.z*rs_w.z;
-  return L*rs_sa + c*(1.0f - rs_sa);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+__DEVICE__ float skn_smin(float a, float b, float k) {
+    float h = _clampf(0.5f + 0.5f * (b - a) / _fmaxf(k, 1e-6f), 0.0f, 1.0f);
+    return b + (a - b) * h - k * h * (1.0f - h);
+}
+__DEVICE__ float skn_smax(float a, float b, float k) { return -skn_smin(-a, -b, k); }
+__DEVICE__ float skn_sramp(float x, float k) { return 0.5f * (x + _sqrtf(x * x + k * k)); }
+__DEVICE__ int skn_iround(float x) { return (int)(x >= 0.0f ? x + 0.5f : x - 0.5f); }
+
+
+
+
+
+
+__DEVICE__ float skn_hash(float x, float y) {
+    unsigned int h = (unsigned int)((int)x) * 1664525u + (unsigned int)((int)y) * 1013904223u + 12345u;
+    h ^= h >> 16; h *= 0x7feb352du; h ^= h >> 15; h *= 0x846ca68bu; h ^= h >> 16;
+    return (float)(h & 0x00ffffffu) * 5.9604645e-08f;
+}
+
+__DEVICE__ float skn_lin_to_di(float x) {
+    return x > 0.00262409f ? (_log2f(x + 0.0075f) + 7.0f) * 0.07329248f : x * 10.44426855f;
+}
+__DEVICE__ float skn_di_to_lin(float x) {
+    return x > 0.02740668f ? _exp2f(x / 0.07329248f - 7.0f) - 0.0075f : x / 10.44426855f;
+}
+__DEVICE__ float3 skn_lin3_to_di(float3 c) { return make_float3(skn_lin_to_di(c.x), skn_lin_to_di(c.y), skn_lin_to_di(c.z)); }
+__DEVICE__ float3 skn_di3_to_lin(float3 c) { return make_float3(skn_di_to_lin(c.x), skn_di_to_lin(c.y), skn_di_to_lin(c.z)); }
+
+
+__DEVICE__ float3 skn_lms_lin(float3 lin) {
+    float ax =  1.1009131f*lin.x + 0.0048971f*lin.y - 0.1058164f*lin.z;
+    float ay = -0.0231801f*lin.x + 1.3045791f*lin.y - 0.2813965f*lin.z;
+    float az = -0.0850872f*lin.x - 0.1277640f*lin.y + 1.2128511f*lin.z;
+    float lms_l = 0.6353221533f*ax + 0.3573570174f*ay + 0.0032861118f*az;
+    float lms_m = 0.2731137454f*ax + 0.6363240167f*ay + 0.0922688645f*az;
+    float lms_s = 0.1013864481f*ax + 0.1881271185f*ay + 0.6580679318f*az;
+    return make_float3(_powf(_fmaxf(lms_l, 1e-10f), 0.333333f),
+                       _powf(_fmaxf(lms_m, 1e-10f), 0.333333f),
+                       _powf(_fmaxf(lms_s, 1e-10f), 0.333333f));
+}
+
+__DEVICE__ float3 skn_probe_lms(float3 q) {
+    return make_float3(1.9779984951f*q.x - 2.4285922050f*q.y + 0.4505937099f*q.z,
+                       0.0259040371f*q.x + 0.7827717662f*q.y - 0.8086757660f*q.z,
+                       (q.x + q.y + q.z) * 0.335412f);
+}
+
+
+
+__DEVICE__ float skn_qualify(float a_, float bv, float Lp, float V,
+                             float hue0, float tilt, float hwP, float hwN,
+                             float cLo, float cHi, float cwLo, float cwHi,
+                             float lLo, float lHi, float lwLo, float lwHi,
+                             float dsc, float sfw, float rec)
+{
+    float C  = _sqrtf(_fmaxf(a_*a_ + bv*bv, 0.0f));
+    float Lf = skn_smax(Lp, 0.20f, 0.05f);
+    float Crel = C / _fmaxf(Lf, 1e-6f);
+    float ang = (hue0 + tilt * 40.0f * _clampf(Lp - 0.62f, -0.45f, 0.45f)) * 0.01745329252f;
+    float cs = _cosf(ang), sn = _sinf(ang);
+    float u  =  a_*cs + bv*sn;
+    float v  = -a_*sn + bv*cs;
+    float den = _sqrtf(u*u + v*v + 1.0e-4f);
+    float un = u / den, vn = v / den;
+    float dch_ = _sqrtf(_fmaxf((un-1.0f)*(un-1.0f) + vn*vn, 0.0f));
+    float side = smootherstep(-0.18f, 0.18f, vn);
+    float hwe  = hwN + (hwP - hwN) * side;
+    float d_h  = dch_ / _fmaxf(hwe, 1e-4f);
+    d_h = d_h * (1.0f - rec * (1.0f - smootherstep(0.045f, 0.130f, Crel)));
+    float d_c  = skn_sramp(skn_smax((cLo - Crel)/cwLo, (Crel - cHi)/cwHi, 0.12f), 0.08f);
+    float d_l  = skn_sramp(skn_smax((lLo - V)/lwLo, (V - lHi)/lwHi, 0.12f), 0.08f);
+    float d = _sqrtf(d_h*d_h + d_c*d_c + d_l*d_l) * dsc;
+    float m = 1.0f - smootherstep(1.0f, 1.0f + sfw, d);
+    float g_k = 1.0f - 0.55f * rec;
+    m *= smootherstep(0.024f * g_k, 0.044f * g_k, Crel);
+    return m;
 }
 
 
 
 
 
-
-
-
-
-__DEVICE__ float3 skin_tap(float3 code, int tf, dctl_float3x3 pre, float rs_sa, float3 rs_w, float gain,
-                           float soft, float hr, float sl, float sx, float dk, float hc, int need_s, int need_l) {
-  const float3 yw = make_float3(0.2289746f, 0.6917385f, 0.0792869f);
-  const float3 p3 = skin_proxy_p3(code, tf, pre, rs_sa, rs_w)*gain;
-  const float ly = _log2f(_fmaxf(yw.x*p3.x + yw.y*p3.y + yw.z*p3.z, 1.0e-8f));
-  float ts = 0.0f, tl = 0.0f;
-  const float3 c709 = vdot(matrix_p3_to_rec709_d65, p3);
-  const float m = fmaxf3(c709);
-  if (m > 1.0e-6f) {
+__DEVICE__ float3 skn_tap(float3 code, int tf, dctl_float3x3 to_dwg,
+                          float hue0, float tilt, float hwP, float hwN,
+                          float cLo, float cHi, float cwLo, float cwHi,
+                          float lLo, float lHi, float lwLo, float lwHi,
+                          float dsc, float sfw, float rec) {
+    const float3 lin = vdot(to_dwg, linearize(code, tf));
+    const float3 pq = skn_probe_lms(skn_lms_lin(lin));
+    const float V = skn_lin_to_di(_fmaxf(lin.x, _fmaxf(lin.y, lin.z)));
+    const float m = skn_qualify(pq.x, pq.y, pq.z, V, hue0, tilt, hwP, hwN,
+                                cLo, cHi, cwLo, cwHi, lLo, lHi, lwLo, lwHi, dsc, sfw, rec);
+    const float Y = 0.274118483067f*lin.x + 0.873631775379f*lin.y - 0.147750422359f*lin.z;
     
-    
-    const float gate = smootherstep(-11.0f - 2.0f*dk, -6.5f - 2.0f*dk, _log2f(m));
-    const float3 cn = c709*(0.5f/m);
-    float2 fe = skin_feat(cn);
-    fe.x -= 0.3491f*hc;   
-    if (need_s) ts = skin_win_s(fe, soft, hr, sl, sx)*gate;
-    if (need_l) tl = skin_win_l(fe, soft, hr, sl, sx)*gate;
-  }
-  return make_float3(ly, ts, tl);
+  
+  return make_float3(m, _log2f(_fmaxf(Y, 0.0009765625f)), 0.0f);
 }
+
+
+
+__DEVICE__ float3 skn_tapc(float3 code, int tf, dctl_float3x3 to_dwg) {
+    return vdot(to_dwg, linearize(code, tf));
+}
+
 
 
 
 
 #ifdef NODEONE_SKIN_FEAT
-
-
-#define SKIN_TAP_AT(xx, yy) nodeone_skin_feat(tR, (xx), (yy), pass < NODEONE_SKIN_FEAT ? pass : NODEONE_SKIN_FEAT - 1)
+#define SKN_TAP_AT(xx, yy) nodeone_skin_feat(tR, (xx), (yy), 0)
 #else
-#define SKIN_TAP_AT(xx, yy) skin_tap(make_float3(_tex2D(tR, (xx), (yy)), _tex2D(tG, (xx), (yy)), _tex2D(tB, (xx), (yy))), tf, pre, rs_sa, rs_w, gain, soft, hr, sl, sx, dk, hc, need_s, need_l)
+#define SKN_TAP_AT(xx, yy) skn_tap(make_float3(_tex2D(tR, (xx), (yy)), _tex2D(tG, (xx), (yy)), _tex2D(tB, (xx), (yy))), \
+                                   tf, to_dwg, hue0, tilt, hwP, hwN, cLo, cHi, cwLo, cwHi, lLo, lHi, lwLo, lwHi, dsc, sfw, rec)
+#endif
+#if defined(NODEONE_SKIN_FEAT) && NODEONE_SKIN_FEAT >= 2
+#define SKN_TAPC_AT(xx, yy) nodeone_skin_feat(tR, (xx), (yy), 1)
+#else
+#define SKN_TAPC_AT(xx, yy) skn_tapc(make_float3(_tex2D(tR, (xx), (yy)), _tex2D(tG, (xx), (yy)), _tex2D(tB, (xx), (yy))), tf, to_dwg)
+#endif
+#if defined(NODEONE_SKIN_FEAT) && NODEONE_SKIN_FEAT >= 3
+
+#define SKN_LIGHT_AT(gx, gy) nodeone_skin_feat(tR, (gx) / S, (gy) / S, 2)
+#else
+#define SKN_LIGHT_AT(gx, gy) skn_light_at(tR, tG, tB, (gx), (gy), W, H, tf, to_dwg, hue0, tilt, hwP, hwN, \
+                                          cLo, cHi, cwLo, cwHi, lLo, lHi, lwLo, lwHi, dsc, sfw, rec)
 #endif
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-__DEVICE__ float skm_protect(float wc, float wk) {
-  const float d = _fmaxf(wc - wk, 0.0f)*3.3333333f, d2 = d*d;
-  return 1.0f/(1.0f + d2*(0.5f + 0.5f*d2));
+__DEVICE__ int skn_lstep(int H) {
+    const int s = (int)((float)H * 0.000925926f * 2.0f + 0.5f);
+    return s < 1 ? 1 : s;
 }
 
-__DEVICE__ float2 skin_mask_spatial(__TEXTURE__ tR, __TEXTURE__ tG, __TEXTURE__ tB,
-                                    int X, int Y, int H, int tf, dctl_float3x3 pre,
-                                    float rs_sa, float3 rs_w, float gain, float soft,
-                                    float hr, float sl, float sx, float dk, float hc, float ed,
-                                    int need_s, int need_l, int pass) {
-  
-  
-  
-  
-  const float R = _fmaxf(1.0f, (float)H/360.0f)*(1.0f + 5.0f*ed);
-  const float gsig = 0.75f*(1.0f + 3.0f*ed);
-  float ws = 0.0f, wl = 0.0f, gss = 0.0f, gsl = 0.0f, lyc = 0.0f, wcs = 0.0f, wcl = 0.0f;
-  float ws0 = 0.0f, wl0 = 0.0f, gs0 = 0.0f, gsd = gsig;
-  float csx = 0.0f, csy = 0.0f, clx = 0.0f, cly = 0.0f;   
-  for (int k = 0; k < SKM_TAPS; ++k) {
+#define SKN_LSOFT 3.0f   
+
+
+
+
+
+
+
+
+
+__DEVICE__ float3 skn_light_at(__TEXTURE__ tR, __TEXTURE__ tG, __TEXTURE__ tB, int GX, int GY, int W, int H,
+                               int tf, dctl_float3x3 to_dwg,
+                               float hue0, float tilt, float hwP, float hwN,
+                               float cLo, float cHi, float cwLo, float cwHi,
+                               float lLo, float lHi, float lwLo, float lwHi,
+                               float dsc, float sfw, float rec)
+{
+    const float sc = _fmaxf((float)H, 1.0f) * 0.000925926f;
+    const float Rz = 18.0f * sc;
+    const float iRz2 = 2.2f / (Rz * Rz);
     
     
     
-    float ox = 0.0f, oy = 0.0f, gsp = 1.0f;
-    if (k >= 1 && k <= 8) {
-      const int j = k - 1;
-      const float cx = j == 0 ? 1.0f : j == 1 ? 0.70710678f : j == 2 ? 0.0f : j == 3 ? -0.70710678f
-                     : j == 4 ? -1.0f : j == 5 ? -0.70710678f : j == 6 ? 0.0f : 0.70710678f;
-      const float cy = j == 0 ? 0.0f : j == 1 ? 0.70710678f : j == 2 ? 1.0f : j == 3 ? 0.70710678f
-                     : j == 4 ? 0.0f : j == 5 ? -0.70710678f : j == 6 ? -1.0f : -0.70710678f;
-      ox = SKM_R1*R*cx; oy = SKM_R1*R*cy; gsp = 0.75f;
-    } else if (k >= 9) {
-      const int j = k - 9;
-      const float cx = j == 0 ? 0.92387953f : j == 1 ? 0.38268343f : j == 2 ? -0.38268343f : j == 3 ? -0.92387953f
-                     : j == 4 ? -0.92387953f : j == 5 ? -0.38268343f : j == 6 ? 0.38268343f : 0.92387953f;
-      const float cy = j == 0 ? 0.38268343f : j == 1 ? 0.92387953f : j == 2 ? 0.92387953f : j == 3 ? 0.38268343f
-                     : j == 4 ? -0.38268343f : j == 5 ? -0.92387953f : j == 6 ? -0.92387953f : -0.38268343f;
-      ox = R*cx; oy = R*cy; gsp = 0.40f;
+    
+    const float ca = 0.95533649f, sa = 0.29552021f;            
+    const float cb = 0.76952514f, sb = 0.63861652f;            
+    const float e1x = ca,  e1y = sa,  e2x = -sa, e2y = ca;
+    const float f1x = 0.70710678f*(e1x+e2x), f1y = 0.70710678f*(e1y+e2y);
+    const float f2x = 0.70710678f*(e2x-e1x), f2y = 0.70710678f*(e2y-e1y);
+    const float g1x = cb,  g1y = sb,  g2x = -sb, g2y = cb;
+    const float h1x = 0.70710678f*(g1x+g2x), h1y = 0.70710678f*(g1y+g2y);
+    const float h2x = 0.70710678f*(g2x-g1x), h2y = 0.70710678f*(g2y-g1y);
+    float3 cs = SKN_TAPC_AT(GX, GY);
+    float ws = 1.0f;
+    #define SKN_LTAP(FX, FY, WZ) {                                                \
+        int _x = GX + skn_iround(FX); int _y = GY + skn_iround(FY);               \
+        _x = _x < 0 ? 0 : (_x > W - 1 ? W - 1 : _x);                              \
+        _y = _y < 0 ? 0 : (_y > H - 1 ? H - 1 : _y);                              \
+        cs = cs + SKN_TAPC_AT(_x, _y)*(WZ); ws += (WZ); }
+    #define SKN_LRING8(RD, X1,Y1,X2,Y2,X3,Y3,X4,Y4) { const float _r = (RD);      \
+        const float _wz = _expf(-_r*_r*iRz2);                                     \
+        SKN_LTAP( _r*(X1),  _r*(Y1), _wz) SKN_LTAP(-_r*(X1), -_r*(Y1), _wz)       \
+        SKN_LTAP( _r*(X2),  _r*(Y2), _wz) SKN_LTAP(-_r*(X2), -_r*(Y2), _wz)       \
+        SKN_LTAP( _r*(X3),  _r*(Y3), _wz) SKN_LTAP(-_r*(X3), -_r*(Y3), _wz)       \
+        SKN_LTAP( _r*(X4),  _r*(Y4), _wz) SKN_LTAP(-_r*(X4), -_r*(Y4), _wz) }
+    
+    
+    SKN_LRING8(0.16f*Rz, e1x,e1y, e2x,e2y, f1x,f1y, f2x,f2y)
+    SKN_LRING8(0.32f*Rz, g1x,g1y, g2x,g2y, h1x,h1y, h2x,h2y)
+    SKN_LRING8(0.48f*Rz, e1x,e1y, e2x,e2y, f1x,f1y, f2x,f2y)
+    SKN_LRING8(0.64f*Rz, e1x,e1y, e2x,e2y, f1x,f1y, f2x,f2y)
+    SKN_LRING8(0.64f*Rz, g1x,g1y, g2x,g2y, h1x,h1y, h2x,h2y)
+    SKN_LRING8(0.80f*Rz, e1x,e1y, e2x,e2y, f1x,f1y, f2x,f2y)
+    SKN_LRING8(0.80f*Rz, g1x,g1y, g2x,g2y, h1x,h1y, h2x,h2y)
+    SKN_LRING8(0.96f*Rz, e1x,e1y, e2x,e2y, f1x,f1y, f2x,f2y)
+    SKN_LRING8(0.96f*Rz, g1x,g1y, g2x,g2y, h1x,h1y, h2x,h2y)
+    SKN_LRING8(1.12f*Rz, e1x,e1y, e2x,e2y, f1x,f1y, f2x,f2y)
+    SKN_LRING8(1.12f*Rz, g1x,g1y, g2x,g2y, h1x,h1y, h2x,h2y)
+    #undef SKN_LRING8
+    #undef SKN_LTAP
+    const float3 cb_ = cs*(1.0f/ws);
+    const float3 pq = skn_probe_lms(skn_lms_lin(cb_));
+    const float V = skn_lin_to_di(_fmaxf(cb_.x, _fmaxf(cb_.y, cb_.z)));
+    const float q = skn_qualify(pq.x, pq.y, pq.z, V, hue0, tilt, hwP, hwN,
+                                cLo, cHi, cwLo, cwHi, lLo, lHi, lwLo, lwHi, dsc, sfw + SKN_LSOFT, rec);
+    const float Yb = 0.274118483067f*cb_.x + 0.873631775379f*cb_.y - 0.147750422359f*cb_.z;
+    return make_float3(_log2f(_fmaxf(Yb, 0.0009765625f)), q, 0.0f);
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+__DEVICE__ float3 skn_key(__TEXTURE__ tR, __TEXTURE__ tG, __TEXTURE__ tB, int X, int Y, int W, int H,
+                          int tf, dctl_float3x3 to_dwg, float sft,
+                          float hue0, float tilt, float hwP, float hwN,
+                          float cLo, float cHi, float cwLo, float cwHi,
+                          float lLo, float lHi, float lwLo, float lwHi,
+                          float dsc, float sfw, float rec, int need_l)
+{
+    const float sc = _fmaxf((float)H, 1.0f) * 0.000925926f;   
+    const float R  = (1.20f + _powf(sft, 1.40f) * 24.00f) * sc;
+    const float rot = skn_hash((float)X, (float)Y) * 0.7853981634f;
+    const float ca = _cosf(rot), sa = _sinf(rot);
+    const float cb = _cosf(rot + 0.3926991f), sb = _sinf(rot + 0.3926991f);
+    const float e1x = ca,  e1y = sa,  e2x = -sa, e2y = ca;
+    const float f1x = 0.70710678f*(e1x+e2x), f1y = 0.70710678f*(e1y+e2y);
+    const float f2x = 0.70710678f*(e2x-e1x), f2y = 0.70710678f*(e2y-e1y);
+    const float g1x = cb,  g1y = sb,  g2x = -sb, g2y = cb;
+    const float h1x = 0.70710678f*(g1x+g2x), h1y = 0.70710678f*(g1y+g2y);
+    const float h2x = 0.70710678f*(g2x-g1x), h2y = 0.70710678f*(g2y-g1y);
+
+    float acc_m = 0.0f, sum_w = 0.0f;                          
+    const float3 tc = SKN_TAP_AT(X, Y);
+    acc_m += tc.x; sum_w += 1.0f;
+
+    #define SKN_KTAP(FX, FY, WB) {                                                \
+        int _x = X + skn_iround(FX); int _y = Y + skn_iround(FY);                 \
+        _x = _x < 0 ? 0 : (_x > W - 1 ? W - 1 : _x);                              \
+        _y = _y < 0 ? 0 : (_y > H - 1 ? H - 1 : _y);                              \
+        const float3 _t = SKN_TAP_AT(_x, _y);                                     \
+        acc_m += (WB)*_t.x; sum_w += (WB); }
+    #define SKN_RING(RD, WB, X1,Y1,X2,Y2,X3,Y3,X4,Y4) { const float _r = (RD);       \
+        SKN_KTAP( _r*(X1),  _r*(Y1), WB) SKN_KTAP(-_r*(X1), -_r*(Y1), WB)         \
+        SKN_KTAP( _r*(X2),  _r*(Y2), WB) SKN_KTAP(-_r*(X2), -_r*(Y2), WB)         \
+        SKN_KTAP( _r*(X3),  _r*(Y3), WB) SKN_KTAP(-_r*(X3), -_r*(Y3), WB)         \
+        SKN_KTAP( _r*(X4),  _r*(Y4), WB) SKN_KTAP(-_r*(X4), -_r*(Y4), WB) }
+
+    if (R < 1.8f * sc) {
+        
+        SKN_RING(1.0f, 0.42f, e1x,e1y, e2x,e2y, f1x,f1y, f2x,f2y)
+    } else {
+        SKN_RING(0.38f*R, 0.72664f, e1x,e1y, e2x,e2y, f1x,f1y, f2x,f2y)
+        SKN_RING(0.72f*R, 0.31967f, g1x,g1y, g2x,g2y, h1x,h1y, h2x,h2y)
+        SKN_RING(R,       0.11080f, e1x,e1y, e2x,e2y, f1x,f1y, f2x,f2y)
     }
-    const int xx = X + (int)_floorf(ox + 0.5f);
-    const int yy = Y + (int)_floorf(oy + 0.5f);
-    const float3 tp = SKIN_TAP_AT(xx, yy);
+    #undef SKN_RING
+    #undef SKN_KTAP
+
+    float m = _clampf(acc_m / _fmaxf(sum_w, 1e-6f), 0.0f, 1.0f);
     
-    
-    
-    if (k == 0) { lyc = tp.x; wcs = tp.y; wcl = tp.z; gsd = gsig*(3.0f - 2.0f*smootherstep(-8.0f, -4.0f, lyc)); }
-    const float dl = tp.x - lyc;
-    const float g = gsp*_expf(-0.5f*dl*dl/(gsd*gsd));
-    const float gps = g*skm_protect(wcs, tp.y), gpl = g*skm_protect(wcl, tp.z);
-    ws += gps*tp.y; gss += gps;
-    wl += gpl*tp.z; gsl += gpl;
-    ws0 += g*tp.y; wl0 += g*tp.z; gs0 += g;
-    csx += g*tp.y*ox; csy += g*tp.y*oy; clx += g*tp.z*ox; cly += g*tp.z*oy;
-  }
-  
-  
-  
-  
-  
-  
-  if (ed > 0.0f) {
-    const float ce = smootherstep(0.0f, 0.2f, ed);
-    for (int k = 0; k < 16; ++k) {
-      const int j = k & 7;
-      const int outer = k >= 8;
-      const float cx = outer ? (j == 0 ? 0.92387953f : j == 1 ? 0.38268343f : j == 2 ? -0.38268343f : j == 3 ? -0.92387953f
-                              : j == 4 ? -0.92387953f : j == 5 ? -0.38268343f : j == 6 ? 0.38268343f : 0.92387953f)
-                             : (j == 0 ? 1.0f : j == 1 ? 0.70710678f : j == 2 ? 0.0f : j == 3 ? -0.70710678f
-                              : j == 4 ? -1.0f : j == 5 ? -0.70710678f : j == 6 ? 0.0f : 0.70710678f);
-      const float cy = outer ? (j == 0 ? 0.38268343f : j == 1 ? 0.92387953f : j == 2 ? 0.92387953f : j == 3 ? 0.38268343f
-                              : j == 4 ? -0.38268343f : j == 5 ? -0.92387953f : j == 6 ? -0.92387953f : -0.38268343f)
-                             : (j == 0 ? 0.0f : j == 1 ? 0.70710678f : j == 2 ? 1.0f : j == 3 ? 0.70710678f
-                              : j == 4 ? 0.0f : j == 5 ? -0.70710678f : j == 6 ? -1.0f : -0.70710678f);
-      const float rr = outer ? 0.75f*R : 0.25f*R;
-      const float gsp = ce*(outer ? 0.55f : 0.85f);
-      const int xx = X + (int)_floorf(rr*cx + 0.5f);
-      const int yy = Y + (int)_floorf(rr*cy + 0.5f);
-      const float3 tp = SKIN_TAP_AT(xx, yy);
-      const float dl = tp.x - lyc;
-      const float g = gsp*_expf(-0.5f*dl*dl/(gsd*gsd));
-      const float gps = g*skm_protect(wcs, tp.y), gpl = g*skm_protect(wcl, tp.z);
-      ws += gps*tp.y; gss += gps;
-      wl += gpl*tp.z; gsl += gpl;
-      ws0 += g*tp.y; wl0 += g*tp.z; gs0 += g;
-      csx += g*tp.y*rr*cx; csy += g*tp.y*rr*cy; clx += g*tp.z*rr*cx; cly += g*tp.z*rr*cy;
+    {
+        const float env = 4.0f * m * (1.0f - m);
+        const float h = skn_hash((float)X + 37.0f, (float)Y + 11.0f);
+        m = _clampf(m + (h - 0.5f) * 0.00077f * env, 0.0f, 1.0f);
     }
-  }
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  const float as = ws0/gs0, al = wl0/gs0;
-  const float ps = ws/gss, pl = wl/gsl;
-  const float es = _sqrtf(csx*csx + csy*csy)/_fmaxf(ws0*R, 1.0e-6f);
-  const float el = _sqrtf(clx*clx + cly*cly)/_fmaxf(wl0*R, 1.0e-6f);
-  const float ks = smootherstep(0.25f, 0.5f, as/_fmaxf(wcs, 1.0e-4f))*smootherstep(0.12f, 0.30f, es);
-  const float kl = smootherstep(0.25f, 0.5f, al/_fmaxf(wcl, 1.0e-4f))*smootherstep(0.12f, 0.30f, el);
-  return make_float2(as + (ps - as)*ks, al + (pl - al)*kl);
+    float zx = 0.0f, wl = 0.0f;
+    if (need_l) {
+#if !defined(NODEONE_SKIN_FEAT) && defined(__METAL_VERSION__)
+        
+        
+        
+        const float3 lv = skn_light_at(tR, tG, tB, X, Y, W, H, tf, to_dwg, hue0, tilt, hwP, hwN,
+                                       cLo, cHi, cwLo, cwHi, lLo, lHi, lwLo, lwHi, dsc, sfw, rec);
+        zx = lv.x;
+        wl = _clampf(lv.y, 0.0f, 1.0f);
+#else
+        
+        const int S = skn_lstep(H);
+        const int lastX = ((W - 1) / S) * S, lastY = ((H - 1) / S) * S;
+        const int gx0 = (X / S) * S, gy0 = (Y / S) * S;
+        const int gx1 = gx0 + S > lastX ? lastX : gx0 + S;
+        const int gy1 = gy0 + S > lastY ? lastY : gy0 + S;
+        const float fx = gx1 > gx0 ? (float)(X - gx0) / (float)(gx1 - gx0) : 0.0f;
+        const float fy = gy1 > gy0 ? (float)(Y - gy0) / (float)(gy1 - gy0) : 0.0f;
+        const float3 l00 = SKN_LIGHT_AT(gx0, gy0), l10 = SKN_LIGHT_AT(gx1, gy0);
+        const float3 l01 = SKN_LIGHT_AT(gx0, gy1), l11 = SKN_LIGHT_AT(gx1, gy1);
+        const float3 la = l00 + (l10 - l00)*fx, lb = l01 + (l11 - l01)*fx;
+        const float3 lv = la + (lb - la)*fy;
+        zx = lv.x;
+        wl = _clampf(lv.y, 0.0f, 1.0f);
+#endif
+    }
+    return make_float3(m, zx, wl);
+}
+
+
+__DEVICE__ float3 skn_matte_ramp(float t) {
+    float u  = _clampf(t, 0.0f, 1.0f);
+    float bg = 4.0f * u * (1.0f - u);
+    return make_float3(0.050f + 0.950f * u + 0.10f * bg,
+                       0.080f + 0.740f * u - 0.06f * bg,
+                       0.160f + 0.290f * u + 0.18f * bg);
+}
+
+
+
+__DEVICE__ float3 skn_draw_legend(float3 base, float px, float py, float Wf, float Hf)
+{
+    const float bh = 700.0f, bw = 284.0f;
+    float s   = Hf / 1080.0f;
+    float smx = (Hf * 0.94f) / bh;
+    if (s > smx) s = smx;
+    if (s < 0.12f) s = 0.12f;
+    float PW = bw * s, PH = bh * s;
+    float x0 = 48.0f * s, y0 = (Hf - PH) * 0.5f;
+    float x1 = x0 + PW, y1 = y0 + PH;
+    float mrg = 34.0f * s;
+    if (px < x0 - mrg || px > x1 + mrg || py < y0 - mrg || py > y1 + mrg) return base;
+    float aa = 0.85f;
+    float d  = sd_rbox(px, py, (x0+x1)*0.5f, (y0+y1)*0.5f, PW*0.5f, PH*0.5f, 18.0f*s);
+    float3 col = base;
+    col = over_di(col, make_float3(0.0f, 0.0f, 0.0f), (1.0f - smootherstep(0.0f, 28.0f*s, _fmaxf(d, 0.0f))) * 0.42f);
+    col = over_di(col, make_float3(0.075f, 0.085f, 0.125f), cov_sdf(d, aa) * 0.88f);
+    col = over_di(col, make_float3(0.560f, 0.480f, 0.320f), cov_sdf(_fabs(d) - _fmaxf(1.15f*s, 0.9f), aa) * 0.80f);
+    float ux = px - x0, uy = py - y0;
+    float3 c_ttl = make_float3(0.980f, 0.845f, 0.520f);
+    float3 c_txt = make_float3(0.905f, 0.900f, 0.880f);
+    float3 c_val = make_float3(0.660f, 0.690f, 0.760f);
+    float3 c_rul = make_float3(0.620f, 0.540f, 0.380f);
+    float ft = 4.0f * s, fn = 3.0f * s, tx = 70.0f * s;
+    col = over_di(col, c_ttl, txt_cov(ux, uy, 36.0f * s, 26.0f * s, ft, 9,
+                  C_S, C_K, C_I, C_N, C_SP, C_M, C_A, C_S, C_K, C_SP, C_SP));
+    col = over_di(col, c_rul, cov_rect(ux, uy, 20.0f*s, 72.0f*s, PW - 20.0f*s, 72.0f*s + _fmaxf(1.6f*s, 1.0f), aa) * 0.55f);
+    float bx0 = 20.0f * s, bx1 = bx0 + 26.0f * s;
+    float byT = 124.0f * s, byB = PH - 60.0f * s;
+    float db = sd_rbox(ux, uy, (bx0+bx1)*0.5f, (byT+byB)*0.5f, (bx1-bx0)*0.5f, (byB-byT)*0.5f, 6.0f * s);
+    float tb = _clampf((byB - uy) / _fmaxf(byB - byT, 1e-6f), 0.0f, 1.0f);
+    col = over_di(col, skn_matte_ramp(tb), cov_sdf(db, aa));
+    col = over_di(col, make_float3(0.520f, 0.470f, 0.400f), cov_sdf(_fabs(db) - _fmaxf(0.9f * s, 0.8f), aa) * 0.55f);
+    {
+        float ry = byT;
+        col = over_di(col, c_rul, cov_rect(ux, uy, bx1 + 2.0f*s, ry - 1.1f*s, bx1 + 16.0f*s, ry + 1.1f*s, aa) * 0.85f);
+        col = over_di(col, c_val, txt_cov(ux, uy, tx, ry - 36.0f*s, fn, 3, C_D1, C_DOT, C_D0, C_SP,C_SP,C_SP,C_SP,C_SP,C_SP,C_SP,C_SP));
+        col = over_di(col, c_ttl, txt_cov(ux, uy, tx, ry - 10.0f*s, fn, 4, C_G, C_O, C_L, C_D, C_SP,C_SP,C_SP,C_SP,C_SP,C_SP,C_SP));
+        col = over_di(col, c_txt, txt_cov(ux, uy, tx, ry + 16.0f*s, fn, 8, C_S, C_E, C_L, C_E, C_C, C_T, C_E, C_D, C_SP,C_SP,C_SP));
+    }
+    {
+        float ry = (byT + byB) * 0.5f;
+        col = over_di(col, c_rul, cov_rect(ux, uy, bx1 + 2.0f*s, ry - 1.1f*s, bx1 + 16.0f*s, ry + 1.1f*s, aa) * 0.85f);
+        col = over_di(col, c_val, txt_cov(ux, uy, tx, ry - 36.0f*s, fn, 3, C_D0, C_DOT, C_D5, C_SP,C_SP,C_SP,C_SP,C_SP,C_SP,C_SP,C_SP));
+        col = over_di(col, c_ttl, txt_cov(ux, uy, tx, ry - 10.0f*s, fn, 6, C_P, C_U, C_R, C_P, C_L, C_E, C_SP,C_SP,C_SP,C_SP,C_SP));
+        col = over_di(col, c_txt, txt_cov(ux, uy, tx, ry + 16.0f*s, fn, 10, C_T, C_R, C_A, C_N, C_S, C_I, C_T, C_I, C_O, C_N, C_SP));
+    }
+    {
+        float ry = byB;
+        col = over_di(col, c_rul, cov_rect(ux, uy, bx1 + 2.0f*s, ry - 1.1f*s, bx1 + 16.0f*s, ry + 1.1f*s, aa) * 0.85f);
+        col = over_di(col, c_val, txt_cov(ux, uy, tx, ry - 36.0f*s, fn, 3, C_D0, C_DOT, C_D0, C_SP,C_SP,C_SP,C_SP,C_SP,C_SP,C_SP,C_SP));
+        col = over_di(col, c_ttl, txt_cov(ux, uy, tx, ry - 10.0f*s, fn, 4, C_N, C_A, C_V, C_Y, C_SP,C_SP,C_SP,C_SP,C_SP,C_SP,C_SP));
+        col = over_di(col, c_txt, txt_cov(ux, uy, tx, ry + 16.0f*s, fn, 8, C_R, C_E, C_J, C_E, C_C, C_T, C_E, C_D, C_SP,C_SP,C_SP));
+    }
+    for (int i = 1; i <= 7; i = i + 1) {
+        if (i == 4) continue;
+        float qy = byT + (byB - byT) * ((float)i * 0.125f);
+        col = over_di(col, c_rul, cov_rect(ux, uy, bx1 + 2.0f*s, qy - 0.9f*s, bx1 + 9.0f*s, qy + 0.9f*s, aa) * 0.50f);
+    }
+    return col;
+}
+
+
+
+
+
+
+__DEVICE__ float3 skn_survey(__TEXTURE__ tR, __TEXTURE__ tG, __TEXTURE__ tB, int W, int H,
+                             int tf, dctl_float3x3 to_dwg, float ckE) {
+    const float chromN_l = 1.00487194f, chromN_m = 1.00679913f, chromN_s = 0.98832893f;
+    float sr = 0.0f, sg = 0.0f, sb = 0.0f, sw = 0.0f;
+    for (int gy = 0; gy < 4; ++gy) {
+        for (int gx = 0; gx < 4; ++gx) {
+            const int tx = (int)(((float)gx + 0.5f) * 0.25f * (float)(W - 1));
+            const int ty = (int)(((float)gy + 0.5f) * 0.25f * (float)(H - 1));
+            const float3 td = skn_lin3_to_di(vdot(to_dwg, linearize(make_float3(_tex2D(tR, tx, ty), _tex2D(tG, tx, ty), _tex2D(tB, tx, ty)), tf)));
+            const float tm = (td.x + td.y + td.z) * 0.3333333f;
+            const float im = 1.0f / _fmaxf(tm, 1.0e-4f);
+            const float nx = td.x * im - 1.0f, ny = td.y * im - 1.0f, nz = td.z * im - 1.0f;
+            const float nl = _sqrtf(_fmaxf(nx*nx + ny*ny + nz*nz, 0.0f));
+            const float wL = smootherstep(0.10f, 0.22f, tm) * (1.0f - smootherstep(0.80f, 0.95f, tm));
+            const float wC = 1.0f - smootherstep(0.13f, 0.30f, nl);
+            const float cs = (nx * 0.767883f - ny * 0.143595f - nz * 0.624289f) / _fmaxf(nl, 1.0e-6f);
+            const float veto = smootherstep(0.955f, 0.980f, cs) * smootherstep(0.060f, 0.090f, nl);
+            const float w = wL * wC * (1.0f - 0.85f * veto);
+            sr += w * td.x; sg += w * td.y; sb += w * td.z; sw += w;
+        }
+    }
+    const float conf = smootherstep(0.02f, 0.10f, sw * 0.0625f);
+    const float iw = 1.0f / _fmaxf(sw, 1.0e-6f);
+    const float3 sq = skn_lms_lin(skn_di3_to_lin(make_float3(sr*iw, sg*iw, sb*iw)));
+    const float sm2 = _fmaxf((sq.x + sq.y + sq.z) * 0.3333333f, 1.0e-6f);
+    float g_l = _clampf(1.0f + conf * (sq.x / (sm2 * chromN_l) - 1.0f), 0.82f, 1.22f);
+    float g_m = _clampf(1.0f + conf * (sq.y / (sm2 * chromN_m) - 1.0f), 0.82f, 1.22f);
+    float g_s = _clampf(1.0f + conf * (sq.z / (sm2 * chromN_s) - 1.0f), 0.82f, 1.22f);
+    return make_float3(_powf(g_l, ckE), _powf(g_m, ckE), _powf(g_s, ckE));
+}
+
+
+
+__DEVICE__ float3 skn_probe709_g(float3 c, float3 g) {
+    float ap1_r = 0.603141865f*c.x + 0.326348821f*c.y + 0.048032249f*c.z;
+    float ap1_g = 0.070048331f*c.x + 0.919956673f*c.y + 0.012762703f*c.z;
+    float ap1_b = 0.022148858f*c.x + 0.116083384f*c.y + 0.940986978f*c.z;
+    float lms_l = 0.6353221533f*ap1_r + 0.3573570174f*ap1_g + 0.0032861118f*ap1_b;
+    float lms_m = 0.2731137454f*ap1_r + 0.6363240167f*ap1_g + 0.0922688645f*ap1_b;
+    float lms_s = 0.1013864481f*ap1_r + 0.1881271185f*ap1_g + 0.6580679318f*ap1_b;
+    const float3 q = make_float3(_powf(_fmaxf(lms_l,1e-10f),0.333333f)/g.x,
+                                 _powf(_fmaxf(lms_m,1e-10f),0.333333f)/g.y,
+                                 _powf(_fmaxf(lms_s,1e-10f),0.333333f)/g.z);
+    return skn_probe_lms(q);
 }
 
 
@@ -4756,7 +4900,7 @@ __DEVICE__ float off_liftroll(float n, float bl, float blpv, float wr, float wrp
   return out;
 }
 
-__DEVICE__ float3 dctl_transform(__PARAMSREF__ DctlParams& P_, int p_Width, int p_Height, int p_X, int p_Y, __TEXTURE__ p_TexR, __TEXTURE__ p_TexG, __TEXTURE__ p_TexB) {int in_gamut = NODEONE_PV_in_gamut; int in_oetf = NODEONE_PV_in_oetf; int drt_mode = NODEONE_PV_drt_mode; float tn_Lp = NODEONE_PV_tn_Lp; float tn_gb = NODEONE_PV_tn_gb; float pt_hdr = NODEONE_PV_pt_hdr; int out_clamp = NODEONE_PV_out_clamp; int crv_enable = NODEONE_PV_crv_enable; float crv_size = NODEONE_PV_crv_size; int fc_overlay = NODEONE_PV_fc_overlay; int skin_check = NODEONE_PV_skin_check; int legend = NODEONE_PV_legend; int look_preset = NODEONE_PV_look_preset; int look_bypass = NODEONE_PV_look_bypass; int print_tone_sel = NODEONE_PV_print_tone_sel; int tone_bypass = NODEONE_PV_tone_bypass; int wb_preset = NODEONE_PV_wb_preset; float wb_kelvin = NODEONE_PV_wb_kelvin; float wb_temp = NODEONE_PV_wb_temp; float wb_tint = NODEONE_PV_wb_tint; int wb_bypass = NODEONE_PV_wb_bypass; int cw_bypass = NODEONE_PV_cw_bypass; int _cwp = NODEONE_PV__cwp; float _cwp_rng = NODEONE_PV__cwp_rng; float col_weight = NODEONE_PV_col_weight; float col_dens = NODEONE_PV_col_dens; int col_bypass = NODEONE_PV_col_bypass; float col_chroma = NODEONE_PV_col_chroma; float col_ptw = NODEONE_PV_col_ptw; float col_onset = NODEONE_PV_col_onset; int trim_con_bypass = NODEONE_PV_trim_con_bypass; int trim_hl_bypass = NODEONE_PV_trim_hl_bypass; int trim_mid_bypass = NODEONE_PV_trim_mid_bypass; float trim_con = NODEONE_PV_trim_con; float trim_piv = NODEONE_PV_trim_piv; float trim_ovl = NODEONE_PV_trim_ovl; float trim_blift = NODEONE_PV_trim_blift; float trim_wroll = NODEONE_PV_trim_wroll; float trim_blift_pv = NODEONE_PV_trim_blift_pv; float trim_wroll_pv = NODEONE_PV_trim_wroll_pv; float trim_sh = NODEONE_PV_trim_sh; float trim_hp = NODEONE_PV_trim_hp; float trim_hd = NODEONE_PV_trim_hd; float trim_br = NODEONE_PV_trim_br; float trim_hs = NODEONE_PV_trim_hs; float trim_mp = NODEONE_PV_trim_mp; float trim_mp_pv = NODEONE_PV_trim_mp_pv; float trim_skin = NODEONE_PV_trim_skin; float skin_int = NODEONE_PV_skin_int; int skin_bypass = NODEONE_PV_skin_bypass; float skin_r = NODEONE_PV_skin_r; float skin_g = NODEONE_PV_skin_g; float skin_b = NODEONE_PV_skin_b; float trim_skin_sat = NODEONE_PV_trim_skin_sat; float skin_piv = NODEONE_PV_skin_piv; float skin_soft = NODEONE_PV_skin_soft; float skin_mhue = NODEONE_PV_skin_mhue; float skin_msl = NODEONE_PV_skin_msl; float skin_msx = NODEONE_PV_skin_msx; float skin_mdk = NODEONE_PV_skin_mdk; float skin_medge = NODEONE_PV_skin_medge; float skin_mhc = NODEONE_PV_skin_mhc; int skin_zones = NODEONE_PV_skin_zones; int skin_col_bypass = NODEONE_PV_skin_col_bypass; int skin_light_bypass = NODEONE_PV_skin_light_bypass; float skin_hi = NODEONE_PV_skin_hi; float skin_mid = NODEONE_PV_skin_mid; float skin_sh = NODEONE_PV_skin_sh; int tone_curve_bypass = NODEONE_PV_tone_curve_bypass; int tonescale_preset = NODEONE_PV_tonescale_preset; float ts_intensity = NODEONE_PV_ts_intensity; int credits = NODEONE_PV_credits; int trial_mark = NODEONE_PV_trial_mark; int display_encoding_preset = NODEONE_PV_display_encoding_preset; float look_intensity = NODEONE_PV_look_intensity; float tone_intensity = NODEONE_PV_tone_intensity; (void)0;
+__DEVICE__ float3 dctl_transform(__PARAMSREF__ DctlParams& P_, int p_Width, int p_Height, int p_X, int p_Y, __TEXTURE__ p_TexR, __TEXTURE__ p_TexG, __TEXTURE__ p_TexB) {int in_gamut = NODEONE_PV_in_gamut; int in_oetf = NODEONE_PV_in_oetf; int drt_mode = NODEONE_PV_drt_mode; float tn_Lp = NODEONE_PV_tn_Lp; float tn_gb = NODEONE_PV_tn_gb; float pt_hdr = NODEONE_PV_pt_hdr; int out_clamp = NODEONE_PV_out_clamp; int crv_enable = NODEONE_PV_crv_enable; float crv_size = NODEONE_PV_crv_size; int fc_overlay = NODEONE_PV_fc_overlay; int skin_check = NODEONE_PV_skin_check; int legend = NODEONE_PV_legend; int look_preset = NODEONE_PV_look_preset; int look_bypass = NODEONE_PV_look_bypass; int print_tone_sel = NODEONE_PV_print_tone_sel; int tone_bypass = NODEONE_PV_tone_bypass; int wb_preset = NODEONE_PV_wb_preset; float wb_kelvin = NODEONE_PV_wb_kelvin; float wb_temp = NODEONE_PV_wb_temp; float wb_tint = NODEONE_PV_wb_tint; int wb_bypass = NODEONE_PV_wb_bypass; int cw_bypass = NODEONE_PV_cw_bypass; int _cwp = NODEONE_PV__cwp; float _cwp_rng = NODEONE_PV__cwp_rng; float col_weight = NODEONE_PV_col_weight; float col_dens = NODEONE_PV_col_dens; int col_bypass = NODEONE_PV_col_bypass; float col_chroma = NODEONE_PV_col_chroma; float col_ptw = NODEONE_PV_col_ptw; float col_onset = NODEONE_PV_col_onset; int trim_con_bypass = NODEONE_PV_trim_con_bypass; int trim_hl_bypass = NODEONE_PV_trim_hl_bypass; int trim_mid_bypass = NODEONE_PV_trim_mid_bypass; float trim_con = NODEONE_PV_trim_con; float trim_piv = NODEONE_PV_trim_piv; float trim_ovl = NODEONE_PV_trim_ovl; float trim_blift = NODEONE_PV_trim_blift; float trim_wroll = NODEONE_PV_trim_wroll; float trim_blift_pv = NODEONE_PV_trim_blift_pv; float trim_wroll_pv = NODEONE_PV_trim_wroll_pv; float trim_sh = NODEONE_PV_trim_sh; float trim_hp = NODEONE_PV_trim_hp; float trim_hd = NODEONE_PV_trim_hd; float trim_br = NODEONE_PV_trim_br; float trim_hs = NODEONE_PV_trim_hs; float trim_mp = NODEONE_PV_trim_mp; float trim_mp_pv = NODEONE_PV_trim_mp_pv; float skin_int = NODEONE_PV_skin_int; float skn_sat = NODEONE_PV_skn_sat; float skn_lum = NODEONE_PV_skn_lum; float skn_con = NODEONE_PV_skn_con; float skn_r = NODEONE_PV_skn_r; float skn_g = NODEONE_PV_skn_g; float skn_b = NODEONE_PV_skn_b; float skn_rbal = NODEONE_PV_skn_rbal; float skn_sel = NODEONE_PV_skn_sel; float skn_soft = NODEONE_PV_skn_soft; float skn_hue = NODEONE_PV_skn_hue; float skn_wide = NODEONE_PV_skn_wide; float skn_bal = NODEONE_PV_skn_bal; float skn_tilt = NODEONE_PV_skn_tilt; float skn_rec = NODEONE_PV_skn_rec; float skn_clo = NODEONE_PV_skn_clo; float skn_chi = NODEONE_PV_skn_chi; float skn_llo = NODEONE_PV_skn_llo; float skn_lhi = NODEONE_PV_skn_lhi; float skn_mop = NODEONE_PV_skn_mop; int skn_ckm = NODEONE_PV_skn_ckm; float skn_zsoft = NODEONE_PV_skn_zsoft; int skin_bypass = NODEONE_PV_skin_bypass; float skin_piv = NODEONE_PV_skin_piv; int skin_zones = NODEONE_PV_skin_zones; int skin_col_bypass = NODEONE_PV_skin_col_bypass; int skin_light_bypass = NODEONE_PV_skin_light_bypass; float skin_hi = NODEONE_PV_skin_hi; float skin_mid = NODEONE_PV_skin_mid; float skin_sh = NODEONE_PV_skin_sh; int tone_curve_bypass = NODEONE_PV_tone_curve_bypass; int tonescale_preset = NODEONE_PV_tonescale_preset; float ts_intensity = NODEONE_PV_ts_intensity; int credits = NODEONE_PV_credits; int trial_mark = NODEONE_PV_trial_mark; int display_encoding_preset = NODEONE_PV_display_encoding_preset; float look_intensity = NODEONE_PV_look_intensity; float tone_intensity = NODEONE_PV_tone_intensity; (void)0;
   
   
   
@@ -4801,8 +4945,7 @@ __DEVICE__ float3 dctl_transform(__PARAMSREF__ DctlParams& P_, int p_Width, int 
                        (!tone_curve_bypass && tonescale_preset != 0) ||
                        (!col_bypass && (col_chroma != 1.0f || col_ptw != 1.0f)) ||
                        (!trim_hl_bypass && (trim_hp != 0.0f || trim_hd != 0.0f || trim_hs != 0.0f || trim_br != 0.0f || trim_sh != 0.0f)) ||
-                       (!trim_con_bypass && (trim_blift > 0.0f || trim_wroll > 0.0f)) ||
-                       (!(skin_col_bypass || skin_bypass) && ((trim_skin*skin_int) > 0.0f || (trim_skin_sat*skin_int) != 0.0f));
+                       (!trim_con_bypass && (trim_blift > 0.0f || trim_wroll > 0.0f));
 #ifdef NODEONE_OFF_STAGE
   
   
@@ -4819,6 +4962,16 @@ __DEVICE__ float3 dctl_transform(__PARAMSREF__ DctlParams& P_, int p_Width, int 
   float3 off_out = make_float3(0.0f, 0.0f, 0.0f), off_before = make_float3(0.0f, 0.0f, 0.0f);
   dctl_float3x3 off_p3_to_in = identity();
   float3 off_fcs = make_float3(0.0f, 0.0f, 0.0f);   
+  
+  
+  const float skn_I = skin_bypass ? 0.0f : _clampf(skin_int, 0.0f, 1.0f);
+  const int skn_col = !skin_col_bypass && skn_I > 0.0f &&
+                      (skn_sat != 0.0f || skn_lum != 0.0f || skn_con != 0.0f || skn_r != 0.0f || skn_g != 0.0f || skn_b != 0.0f || skn_rbal > 0.0f);
+  const int skn_lig = !skin_light_bypass && skn_I > 0.0f && (skin_hi != 0.0f || skin_mid != 0.0f || skin_sh != 0.0f);
+  const int skn_need = skn_col || skn_lig || skin_zones == 1 || skin_check == 1;
+  float skn_m = 0.0f, skn_zx = 0.0f, skn_wl = 0.0f;
+  int skn_have = 0;
+  dctl_float3x3 skn_tdw = identity();
 #ifdef NODEONE_OFF_STAGE
   if (NODEONE_OFF_STAGE > 0) {      
     off_T = nodeone_off_get(p_TexR, p_X, p_Y, 0);
@@ -4846,11 +4999,6 @@ __DEVICE__ float3 dctl_transform(__PARAMSREF__ DctlParams& P_, int p_Width, int 
   const float o_chroma = off_ref ? 1.0f : col_chroma, o_ptw = off_ref ? 1.0f : col_ptw;
   const float o_blift = off_ref ? 0.0f : trim_blift, o_wroll = off_ref ? 0.0f : trim_wroll, o_sh = off_ref ? 0.0f : trim_sh;
   const float o_hp = off_ref ? 0.0f : trim_hp, o_hd = off_ref ? 0.0f : trim_hd, o_hs = off_ref ? 0.0f : trim_hs, o_br = off_ref ? 0.0f : trim_br;
-  const float o_skin = off_ref ? 0.0f : (trim_skin*skin_int), o_skin_sat = off_ref ? 0.0f : (trim_skin_sat*skin_int);
-#ifdef NODEONE_SKIN_PREPASS
-  
-  if (lk_pass < NODEONE_SKIN_PREPASS) continue;
-#endif
 
   
 
@@ -5438,40 +5586,56 @@ __DEVICE__ float3 dctl_transform(__PARAMSREF__ DctlParams& P_, int p_Width, int 
   
   
   
-  const float sk_soft_e  = _clampf(skin_soft, 0.0f, 1.0f);
-  const float sk_mhue_e  = _clampf(skin_mhue, -1.0f, 1.0f);
-  const float sk_msl_e   = _clampf(skin_msl, -1.0f, 1.0f);
-  const float sk_msx_e   = _clampf(skin_msx, -1.0f, 1.0f);
-  const float sk_mdk_e   = _clampf(skin_mdk, -1.0f, 1.0f);
-  const float sk_medge_e = _clampf(skin_medge, 0.0f, 1.0f);
-  const float sk_mhc_e   = _clampf(skin_mhc, -1.0f, 1.0f);
-  float sk_w_scene = 0.0f, sk_wl_scene = 0.0f;
-  if ((((trim_skin_sat*skin_int) != 0.0f || (trim_skin*skin_int) > 0.0f || (skin_r*skin_int) != 0.0f || (skin_g*skin_int) != 0.0f || (skin_b*skin_int) != 0.0f) && !(skin_col_bypass || skin_bypass)) ||
-      (((skin_hi*skin_int) != 0.0f || (skin_mid*skin_int) != 0.0f || (skin_sh*skin_int) != 0.0f) && !(skin_light_bypass || skin_bypass)) || skin_zones == 1 || skin_check == 1) {
-    
-    
-    
-    
-    
-    const dctl_float3x3 sk_pre = mat3_mul(matrix_xyz_to_p3d65, mat3_mul(in_to_xyz, wb_m));
-    const int sk_need_s = ((trim_skin_sat*skin_int) != 0.0f || (trim_skin*skin_int) > 0.0f || (skin_r*skin_int) != 0.0f || (skin_g*skin_int) != 0.0f || (skin_b*skin_int) != 0.0f || skin_check == 1) ? 1 : 0;
-    const int sk_need_l = ((skin_hi*skin_int) != 0.0f || (skin_mid*skin_int) != 0.0f || (skin_sh*skin_int) != 0.0f || skin_zones == 1) ? 1 : 0;
+  
+  
+  
+  
+  if (skn_need && !skn_have) {
+    skn_tdw = mat3_mul(mat3_inv(matrix_davinciwg_to_xyz), mat3_mul(in_to_xyz, wb_m));
+    const float skq_sft = _clampf(skn_soft, 0.0f, 1.0f);
+    const float skq_hw  = 0.12f + _clampf(skn_wide, 0.0f, 1.0f) * 0.50f;
+    const float skq_bal = _clampf(skn_bal, -1.0f, 1.0f);
+    const float skq_hwP = skq_hw * _expf( 0.45f * skq_bal);
+    const float skq_hwN = skq_hw * _expf(-0.45f * skq_bal);
+    const float skq_clo = _clampf(skn_clo, 0.0f, 1.0f), skq_chi = _clampf(skn_chi, 0.0f, 1.0f);
+    const float skq_llo = _clampf(skn_llo, 0.0f, 1.0f), skq_lhi = _clampf(skn_lhi, 0.0f, 1.0f);
+    const float skq_cLo = 0.030f + skq_clo * 0.280f, skq_cwLo = 0.010f + skq_clo * 0.050f;
+    const float skq_cHi = 0.120f + skq_chi * 0.500f, skq_cwHi = 0.030f + skq_chi * 0.100f;
+    const float skq_lLo = 0.020f + skq_llo * 0.500f, skq_lwLo = 0.025f + skq_llo * 0.060f;
+    const float skq_lHi = 0.380f + skq_lhi * 0.700f, skq_lwHi = 0.025f + skq_lhi * 0.090f;
+    const float skq_dsc = _expf(-0.55f * _clampf(skn_sel, -1.0f, 1.0f));
+    const float skq_sfw = 0.12f + skq_sft * 1.55f;
+    const float skq_hue = _clampf(skn_hue, 20.0f, 100.0f);
+    const float skq_tlt = _clampf(skn_tilt, -1.0f, 1.0f);
+    const float skq_rec = _clampf(skn_rec, 0.0f, 1.0f);
 #ifdef NODEONE_SKIN_PREPASS
     
     
     
-    if (lk_pass == NODEONE_SKIN_PREPASS)
-      return skin_tap(make_float3(_tex2D(p_TexR, p_X, p_Y), _tex2D(p_TexG, p_X, p_Y), _tex2D(p_TexB, p_X, p_Y)),
-                      in_oetf, sk_pre, sk_rs_sa, sk_rs_w, drt_off ? 1.0f : look_exp, sk_soft_e, sk_mhue_e, sk_msl_e, sk_msx_e, sk_mdk_e, sk_mhc_e, sk_need_s, sk_need_l);
+    if (NODEONE_SKIN_PREPASS == 2) {
+      
+      
+      
+      const int skq_S = skn_lstep(p_Height);
+      if (p_X > (p_Width - 1) / skq_S || p_Y > (p_Height - 1) / skq_S) return make_float3(0.0f, 0.0f, 0.0f);
+      return skn_light_at(p_TexR, p_TexG, p_TexB, p_X * skq_S, p_Y * skq_S, p_Width, p_Height, in_oetf, skn_tdw,
+                          skq_hue, skq_tlt, skq_hwP, skq_hwN, skq_cLo, skq_cHi, skq_cwLo, skq_cwHi,
+                          skq_lLo, skq_lHi, skq_lwLo, skq_lwHi, skq_dsc, skq_sfw, skq_rec);
+    }
+    if (NODEONE_SKIN_PREPASS == 1)
+      return skn_tapc(make_float3(_tex2D(p_TexR, p_X, p_Y), _tex2D(p_TexG, p_X, p_Y), _tex2D(p_TexB, p_X, p_Y)), in_oetf, skn_tdw);
+    return skn_tap(make_float3(_tex2D(p_TexR, p_X, p_Y), _tex2D(p_TexG, p_X, p_Y), _tex2D(p_TexB, p_X, p_Y)),
+                     in_oetf, skn_tdw, skq_hue, skq_tlt, skq_hwP, skq_hwN, skq_cLo, skq_cHi, skq_cwLo, skq_cwHi,
+                     skq_lLo, skq_lHi, skq_lwLo, skq_lwHi, skq_dsc, skq_sfw, skq_rec);
 #endif
-    const float2 skm = skin_mask_spatial(p_TexR, p_TexG, p_TexB, p_X, p_Y, p_Height, in_oetf, sk_pre,
-                                         sk_rs_sa, sk_rs_w, drt_off ? 1.0f : look_exp, sk_soft_e,
-                                         sk_mhue_e, sk_msl_e, sk_msx_e, sk_mdk_e, sk_mhc_e, sk_medge_e,
-                                         sk_need_s, sk_need_l, drt_off ? 0 : lk_pass);
-    sk_w_scene = skm.x;
-    sk_wl_scene = skm.y;
+    const float3 skq_k = skn_key(p_TexR, p_TexG, p_TexB, p_X, p_Y, p_Width, p_Height, in_oetf, skn_tdw, skq_sft,
+                                 skq_hue, skq_tlt, skq_hwP, skq_hwN, skq_cLo, skq_cHi, skq_cwLo, skq_cwHi,
+                                 skq_lLo, skq_lHi, skq_lwLo, skq_lwHi, skq_dsc, skq_sfw, skq_rec, skn_lig);
+    skn_m = skq_k.x;
+    skn_zx = skq_k.y;
+    skn_wl = skq_k.z;
+    skn_have = 1;
   }
-  const float sk_w_line = sk_w_scene;
 
   
 
@@ -5493,43 +5657,96 @@ __DEVICE__ float3 dctl_transform(__PARAMSREF__ DctlParams& P_, int p_Width, int 
 
 
 
-
-
-
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  float skz_x = 0.0f, skz_s1 = 0.0f, skz_s2 = 0.0f;
-  if (sk_wl_scene > 0.0f) {
-    const float Ys = 0.2289746f*rgb.x + 0.6917385f*rgb.y + 0.0792869f*rgb.z;
-    skz_x = _log2f(_fmaxf(Ys, 1.0e-10f)/0.18f) - skin_piv;
-    const float Tm = SKL_T*_powf(3.0f, (sk_soft_e - 0.5f)*2.0f);
-    const float T1 = _fmaxf(Tm, SKL_K*_fabs((skin_mid*skin_int) - (skin_sh*skin_int)));
-    const float T2 = _fmaxf(Tm, SKL_K*_fabs((skin_hi*skin_int) - (skin_mid*skin_int)));
-    skz_s1 = smootherstep(SKL_B1 - 0.5f*T1, SKL_B1 + 0.5f*T1, skz_x);
-    skz_s2 = smootherstep(SKL_B2 - 0.5f*T2, SKL_B2 + 0.5f*T2, skz_x);
-  }
-  if (((skin_hi*skin_int) != 0.0f || (skin_mid*skin_int) != 0.0f || (skin_sh*skin_int) != 0.0f) && sk_wl_scene > 0.0f && !(skin_light_bypass || skin_bypass)) {
-    const float sl = (skin_sh*skin_int)*(1.0f - skz_s1) + (skin_mid*skin_int)*(skz_s1 - skz_s2) + (skin_hi*skin_int)*skz_s2;
-    rgb = rgb*_exp2f(SKL_A*sl*sk_wl_scene);
-  }
-  
-  
-  
-  
-  if (((skin_r*skin_int) != 0.0f || (skin_g*skin_int) != 0.0f || (skin_b*skin_int) != 0.0f) && !(skin_col_bypass || skin_bypass) && sk_w_scene > 0.0f) {
+  if (!off_ref && skn_have && skn_col && skn_m > 0.0f) {
     const int rsd = (!drt_off || off_full) ? 1 : 0;
     float3 lp = rgb;
     if (rsd) { const float L = lp.x*rs_w.x + lp.y*rs_w.y + lp.z*rs_w.z; lp = (L*rs_sa - lp)/(rs_sa - 1.0f); }
-    lp = make_float3(lp.x*_exp2f(0.5f*(skin_r*skin_int)*sk_w_scene), lp.y*_exp2f(0.5f*(skin_g*skin_int)*sk_w_scene), lp.z*_exp2f(0.5f*(skin_b*skin_int)*sk_w_scene));
+    const dctl_float3x3 skc_w2p = mat3_mul(matrix_xyz_to_p3d65, matrix_davinciwg_to_xyz);
+    float3 lin = vdot(mat3_inv(skc_w2p), lp);
+    const float ms = skn_m;
+    
+    {
+      const float lum  = _clampf(skn_lum, -1.0f, 1.0f) * skn_I * 0.5f * ms;
+      const float sumR = ms * _clampf(skn_r, -1.0f, 1.0f) * skn_I + lum;
+      const float sumG = ms * _clampf(skn_g, -1.0f, 1.0f) * skn_I + lum;
+      const float sumB = ms * _clampf(skn_b, -1.0f, 1.0f) * skn_I + lum;
+      if (_fabs(sumR) + _fabs(sumG) + _fabs(sumB) > 1e-7f) {
+        float3 nl = make_float3(lin.x*_expf(0.60f*sumR), lin.y*_expf(0.60f*sumG), lin.z*_expf(0.60f*sumB));
+        if (!(nl.x == nl.x)) nl.x = lin.x;
+        if (!(nl.y == nl.y)) nl.y = lin.y;
+        if (!(nl.z == nl.z)) nl.z = lin.z;
+        lin = nl;
+      }
+    }
+    
+    {
+      const float hctr = _clampf(skn_con, -1.0f, 1.0f) * skn_I * ms;
+      if (_fabs(hctr) > 1e-7f) {
+        const float cc = _expf(0.35f * hctr);
+        const float Yc = _fmaxf((lin.x + lin.y + lin.z) * 0.333333f, 1.0e-6f);
+        const float gc = _clampf(_powf(Yc / 0.18f, cc - 1.0f), 0.0f, 8.0f);
+        float3 nl = lin*gc;
+        if (!(nl.x == nl.x)) nl.x = lin.x;
+        if (!(nl.y == nl.y)) nl.y = lin.y;
+        if (!(nl.z == nl.z)) nl.z = lin.z;
+        lin = nl;
+      }
+    }
+    
+    {
+      const float rbal = _clampf(skn_rbal, 0.0f, 1.0f) * skn_I * ms;
+      if (rbal > 1e-6f) {
+        const float3 di = skn_lin3_to_di(lin);
+        const float mx = _fmaxf(di.x, _fmaxf(di.y, di.z));
+        const float rg = (di.x - di.y) / _fmaxf(mx, 1.0e-4f);
+        const float redAmt = _clampf(_fmaxf(rg, 0.0f) * 2.0f, 0.0f, 1.0f);
+        if (redAmt > 1e-6f) {
+          const float th  = 0.349066f * rbal * redAmt;
+          const float cth = _cosf(th), sth = _sinf(th);
+          const float k1  = (1.0f - cth) * 0.333333f;
+          const float k2  = sth * 0.57735027f;
+          float3 rr;
+          rr.x = lin.x*(cth + k1) + lin.y*(k1 - k2) + lin.z*(k1 + k2);
+          rr.y = lin.x*(k1 + k2) + lin.y*(cth + k1) + lin.z*(k1 - k2);
+          rr.z = lin.x*(k1 - k2) + lin.y*(k1 + k2) + lin.z*(cth + k1);
+          if (!(rr.x == rr.x)) rr.x = lin.x;
+          if (!(rr.y == rr.y)) rr.y = lin.y;
+          if (!(rr.z == rr.z)) rr.z = lin.z;
+          lin = rr;
+        }
+      }
+    }
+    
+    {
+      const float sv = _clampf(skn_sat, -1.0f, 1.0f) * skn_I;
+      if (_fabs(sv) > 1e-7f && ms > 1e-6f) {
+        const float3 di = skn_lin3_to_di(lin);
+        const float base = _fmaxf(di.x, _fmaxf(di.y, di.z));
+        const float sk = _clampf(1.0f + sv, 0.0f, 4.0f);
+        const float3 st = make_float3(_fmaxf(base + sk*(di.x - base), 0.0f),
+                                      _fmaxf(base + sk*(di.y - base), 0.0f),
+                                      _fmaxf(base + sk*(di.z - base), 0.0f));
+        float3 nl = skn_di3_to_lin(di + (st - di)*ms);
+        if (!(nl.x == nl.x)) nl.x = lin.x;
+        if (!(nl.y == nl.y)) nl.y = lin.y;
+        if (!(nl.z == nl.z)) nl.z = lin.z;
+        lin = nl;
+      }
+    }
+    lp = vdot(skc_w2p, lin);
     if (rsd) { const float L = lp.x*rs_w.x + lp.y*rs_w.y + lp.z*rs_w.z; lp = L*rs_sa + lp*(1.0f - rs_sa); }
     rgb = lp;
+  }
+  if (!off_ref && skn_have && skn_lig && skn_wl > 0.0f) {
+    const float skl_x  = skn_zx + 2.4739312f - skin_piv;      
+    const float skl_sh = skin_sh*skn_I, skl_mi = skin_mid*skn_I, skl_hi = skin_hi*skn_I;
+    const float skl_Tm = SKL_T*_powf(3.0f, (_clampf(skn_zsoft, 0.0f, 1.0f) - 0.5f)*2.0f);
+    const float skl_T1 = _fmaxf(skl_Tm, SKL_K*_fabs(skl_mi - skl_sh));
+    const float skl_T2 = _fmaxf(skl_Tm, SKL_K*_fabs(skl_hi - skl_mi));
+    const float skl_s1 = smootherstep(SKL_B1 - 0.5f*skl_T1, SKL_B1 + 0.5f*skl_T1, skl_x);
+    const float skl_s2 = smootherstep(SKL_B2 - 0.5f*skl_T2, SKL_B2 + 0.5f*skl_T2, skl_x);
+    const float skl_sl = skl_sh*(1.0f - skl_s1) + skl_mi*(skl_s1 - skl_s2) + skl_hi*skl_s2;
+    rgb = rgb*_exp2f(SKL_A*skl_sl*skn_wl);
   }
   
   
@@ -5553,19 +5770,6 @@ __DEVICE__ float3 dctl_transform(__PARAMSREF__ DctlParams& P_, int p_Width, int 
     if (lk_pass == off_nT + 1) rgb = off_x1;     
   }
   if (drt_off && !off_full) {
-    
-    
-    if (((trim_skin*skin_int) > 0.0f || (trim_skin_sat*skin_int) != 0.0f) && !(skin_col_bypass || skin_bypass)) {
-      const float sk_k = 0.111f/0.18f;     
-      float3 sk = rgb*sk_k;
-      if ((trim_skin*skin_int) > 0.0f) sk = skin_line(sk, 1, (trim_skin*skin_int), sk_w_line);
-      
-      if ((trim_skin_sat*skin_int) != 0.0f && sk_w_scene > 0.0f && _fminf(sk.x, _fminf(sk.y, sk.z)) >= 0.0f) {
-        const float sk_ss = (trim_skin_sat*skin_int)*(0.4f + 0.6f*(trim_skin_sat*skin_int)*(trim_skin_sat*skin_int));
-        sk = sk + (chroma_sub(sk, 1.0f + sk_ss) - sk)*sk_w_scene;
-      }
-      rgb = sk/sk_k;
-    }
     
     
     
@@ -6352,43 +6556,6 @@ __DEVICE__ float3 dctl_transform(__PARAMSREF__ DctlParams& P_, int p_Width, int 
   }
 
   
-
-
-
-
-
-
-  if ((o_skin > 0.0f || o_skin_sat != 0.0f) && !(skin_col_bypass || skin_bypass)) {
-    const float sk_pk = ts_y1*ts_dsc;   
-    const int sk_p3 = display_gamut >= 1;
-    float3 sk = rgb/sk_pk;
-    if (o_skin > 0.0f) sk = skin_line(sk, sk_p3, o_skin, sk_w_line);
-    
-
-
-
-
-
-
-
-
-
-    
-    
-    
-    
-    if (o_skin_sat != 0.0f && sk_w_scene > 0.0f) {
-      
-      
-      
-      const float sk_ss = o_skin_sat*(0.4f + 0.6f*o_skin_sat*o_skin_sat);
-      const float3 sat = chroma_sub(sk, 1.0f + sk_ss);
-      sk = sk + (sat - sk)*sk_w_scene;
-    }
-    rgb = sk*sk_pk;
-  }
-
-  
   if (drt_clamp) rgb = clampf3(rgb, 0.0f, 1.0f);
 
   
@@ -6555,23 +6722,17 @@ __DEVICE__ float3 dctl_transform(__PARAMSREF__ DctlParams& P_, int p_Width, int 
   
   
   
-  if (skin_zones == 1) {
-    float3 zc = make_float3(0.05f, 0.80f, 1.00f);
-    float3 zcn = make_float3(1.0f, 1.0f, 1.0f);
-    zc = spowf3(zc, 2.4f);
-    if ((eotf > 0) && (eotf < 4)) {
-      zc = spowf3(zc, 1.0f/eotf_p);
-    } else if (eotf == 4) {                       
-      zc = eotf_pq(zc*0.02f, 1); zcn = eotf_pq(zcn*0.02f, 1);
-    } else if (eotf == 5) {
-      zc = eotf_hlg(zc, 1); zcn = eotf_hlg(zcn, 1);
-    }
-    const int skm_col = (((trim_skin_sat*skin_int) != 0.0f || (trim_skin*skin_int) > 0.0f || (skin_r*skin_int) != 0.0f || (skin_g*skin_int) != 0.0f || (skin_b*skin_int) != 0.0f) && !(skin_col_bypass || skin_bypass)) ? 1 : 0;
-    const int skm_lig = (((skin_hi*skin_int) != 0.0f || (skin_mid*skin_int) != 0.0f || (skin_sh*skin_int) != 0.0f) && !(skin_light_bypass || skin_bypass)) ? 1 : 0;
-    const float skm = _clampf(skm_col && !skm_lig ? sk_w_scene : sk_wl_scene, 0.0f, 1.0f);
-    const float lc = _clampf(0.2126f*rgb.x + 0.7152f*rgb.y + 0.0722f*rgb.z, 0.0f, 1.0f);
-    const float3 grey = zcn*(0.10f + 0.70f*lc);
-    rgb = grey + (zc*(0.45f + 0.65f*lc) - grey)*skm;
+  
+  
+  
+  if (skin_zones == 1 && skin_check != 1) {
+    float3 mte = spowf3(skn_matte_ramp(skn_m), 2.4f);   
+    if ((eotf > 0) && (eotf < 4)) mte = spowf3(mte, 1.0f/eotf_p);
+    else if (eotf == 4) mte = eotf_pq(mte*0.02f, 1);   
+    else if (eotf == 5) mte = eotf_hlg(mte, 1);
+    const float op = _clampf(skn_mop, 0.0f, 1.0f) * 0.5f;
+    rgb = rgb + (mte - rgb)*op;
+    if (legend == 1) rgb = skn_draw_legend(rgb, (float)p_X, (float)p_Y, res.x, res.y);
   }
 
   
@@ -6584,7 +6745,16 @@ __DEVICE__ float3 dctl_transform(__PARAMSREF__ DctlParams& P_, int p_Width, int 
     const float rac = 0.73728f;   
     const float rbc = 0.67559f;   
 
-    float3 pq  = skchk_probe(sl);
+    
+    
+    
+    const int ckm = (int)skn_ckm;
+    float3 ck_g = make_float3(1.0f, 1.0f, 1.0f);
+    if (ckm >= 1) {
+      const float ckE = (ckm == 1) ? 0.85f : (ckm == 2) ? 0.55f : (ckm == 3) ? 0.45f : 1.00f;
+      ck_g = skn_survey(p_TexR, p_TexG, p_TexB, p_Width, p_Height, in_oetf, skn_tdw, ckE);
+    }
+    float3 pq  = skn_probe709_g(sl, ck_g);
     float  Lnc = _fmaxf(pq.z, 1.0e-4f);
     float  anc = pq.x / Lnc - A0;
     float  bnc = pq.y / Lnc - B0;
@@ -6594,7 +6764,9 @@ __DEVICE__ float3 dctl_transform(__PARAMSREF__ DctlParams& P_, int p_Width, int 
     float nc = _sqrtf(_fmaxf(uc*uc + vc*vc, 0.0f));
     float tc = clampf(vc / (nc + uc + 1.0e-9f), -1.0e6f, 1.0e6f);   
 
-    const float K_YELLOW_DEG = 4.5f, K_FULL_DEG = 25.0f, K_RAMP_GAMMA = 0.45f;
+    const float K_YELLOW_DEG = 4.5f;
+    const float K_FULL_DEG   = (ckm == 0) ? 25.0f : 12.5f;   
+    const float K_RAMP_GAMMA = (ckm == 0) ? 0.45f : 1.00f;
     float tY = _sinf(K_YELLOW_DEG*0.0087266463f)/_cosf(K_YELLOW_DEG*0.0087266463f);
     float tF = _sinf(K_FULL_DEG  *0.0087266463f)/_cosf(K_FULL_DEG  *0.0087266463f);
     float stepv = _powf(smootherstep(tY, tF, _fabs(tc)), K_RAMP_GAMMA);
@@ -6614,18 +6786,9 @@ __DEVICE__ float3 dctl_transform(__PARAMSREF__ DctlParams& P_, int p_Width, int 
     
     
     
-    
-    
-    
-    
-    float3 klab = ovl_oklab(sl);
-    float  kC   = _sqrtf(klab.y*klab.y + klab.z*klab.z);
-    float  pwc  = ovl_band(kC, 0.010f, 0.032f) * (1.0f - ovl_band(kC, 0.085f, 0.115f));
+    float pwc = smootherstep(0.15f, 0.45f, skn_m);
     pwc = pwc * smootherstep(0.004f, 0.020f, Vc);
     pwc = pwc * ccon;
-    
-    
-    pwc = pwc * _clampf(sk_w_scene, 0.0f, 1.0f);
 
     rgb.x = rgb.x + pwc*(ccx*K_PAINT_LEVEL - rgb.x);
     rgb.y = rgb.y + pwc*(ccy*K_PAINT_LEVEL - rgb.y);

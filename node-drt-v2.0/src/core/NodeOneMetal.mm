@@ -309,20 +309,26 @@ float specParamF(const PluginDef* def, const void* params, const char* name, boo
 }
 int skinPasses(const PluginDef* def, const void* params)
 {
+    // V2.0 (decembre 2026) : la cle de NODE_SKIN. Elle ne depend que de la
+    // source, pas du look : plan 0 ce que chaque pixel apporte a la cle
+    // (skn_tap) ; avec Light, plan 1 sa couleur en DWG lineaire (skn_tapc) et
+    // plan 2 Light sur sa grille (skn_light_at, lit le plan 1). Memes
+    // conditions que le DCTL (skn_col, skn_lig, skn_need).
     bool ok = true, f = false;
     auto P = [&](const char* n) { const float v = specParamF(def, params, n, f); ok = ok && f; return v; };
-    const float sat = P("trim_skin_sat"), line = P("trim_skin"), colByp0 = P("skin_col_bypass"), allByp = P("skin_bypass");
-    const float colByp = (colByp0 != 0.0f || allByp != 0.0f) ? 1.0f : 0.0f;
-    const float hi = P("skin_hi"), mid = P("skin_mid"), sh = P("skin_sh"), lightByp0 = P("skin_light_bypass");
-    const float lightByp = (lightByp0 != 0.0f || allByp != 0.0f) ? 1.0f : 0.0f;
-    const float zones = P("skin_zones"), lookByp = P("look_bypass"), lookI = P("look_intensity"), chk = P("skin_check");
+    const float byp = P("skin_bypass"), inten = P("skin_int");
+    const float colByp = P("skin_col_bypass"), lightByp = P("skin_light_bypass");
+    const float sat = P("skn_sat"), lum = P("skn_lum"), con = P("skn_con"), r = P("skn_r"), g = P("skn_g"), b = P("skn_b"), rb = P("skn_rbal");
+    const float hi = P("skin_hi"), mid = P("skin_mid"), sh = P("skin_sh");
+    const float zones = P("skin_zones"), chk = P("skin_check");
     if (!ok) return 0;
-    const float sr = P("skin_r"), sg = P("skin_g"), sbb = P("skin_b");
-    const bool active = ((sat != 0.0f || line > 0.0f || sr != 0.0f || sg != 0.0f || sbb != 0.0f) && colByp == 0.0f) ||
-                        ((hi != 0.0f || mid != 0.0f || sh != 0.0f) && lightByp == 0.0f) || zones == 1.0f || chk == 1.0f;
-    if (!active) return 0;
-    const float t = lookByp != 0.0f ? 0.0f : std::fmin(std::fmax(lookI, 0.0f), 1.0f);
-    return (t > 0.0f && t < 1.0f) ? 2 : 1;
+    const float I = byp != 0.0f ? 0.0f : std::fmin(std::fmax(inten, 0.0f), 1.0f);
+    const bool col = colByp == 0.0f && I > 0.0f && (sat != 0.0f || lum != 0.0f || con != 0.0f || r != 0.0f || g != 0.0f || b != 0.0f || rb > 0.0f);
+    const bool lig = lightByp == 0.0f && I > 0.0f && (hi != 0.0f || mid != 0.0f || sh != 0.0f);
+    // Light : un troisieme plan, Light calcule sur sa grille (plan 2, qui lit
+    // le plan 1). Sans Light, la cle seule suffit (plan 0).
+    if (lig) return 3;
+    return (col || zones == 1.0f || chk == 1.0f) ? 1 : 0;
 }
 
 // NODE DRT v3 - DRT Off, chemin complet : le meme choix que le DCTL (off_full,
@@ -346,8 +352,7 @@ int offStages(const PluginDef* def, const void* params, int& nT)
                        (P("col_bypass") == 0.0f && (P("col_chroma") != 1.0f || P("col_ptw") != 1.0f)) ||
                        (P("trim_hl_bypass") == 0.0f && (P("trim_hp") != 0.0f || P("trim_hd") != 0.0f || P("trim_hs") != 0.0f ||
                                                         P("trim_br") != 0.0f || P("trim_sh") != 0.0f)) ||
-                       (P("trim_con_bypass") == 0.0f && (P("trim_blift") > 0.0f || P("trim_wroll") > 0.0f)) ||
-                       (P("skin_col_bypass") == 0.0f && (P("trim_skin") > 0.0f || P("trim_skin_sat") != 0.0f));
+                       (P("trim_con_bypass") == 0.0f && (P("trim_blift") > 0.0f || P("trim_wroll") > 0.0f));
     const bool full = look || dtool || P("crv_enable") == 1.0f || P("fc_overlay") == 1.0f || P("skin_zones") == 1.0f ||
                       P("skin_check") == 1.0f || P("trial_mark") == 1.0f;
     if (!ok || !full) return 0;
@@ -1091,19 +1096,25 @@ bool metalRender(const MetalJob& j, std::string& error)
         // what each pixel brings to the mask is written once, then read.
         id<MTLBuffer> skinAux = nil;
         if (const int sp = j.scratch ? skinPasses(j.def, j.params) : 0) {
-            id<MTLComputePipelineState> pre0 = specializedPipeline(dev, j.def, j.params, 0, 0);
-            id<MTLComputePipelineState> pre1 = sp == 2 ? specializedPipeline(dev, j.def, j.params, 1, 0) : nil;
+            id<MTLComputePipelineState> pre[3] = {nil, nil, nil};
+            pre[0] = specializedPipeline(dev, j.def, j.params, 0, 0);
+            if (sp >= 2) pre[1] = specializedPipeline(dev, j.def, j.params, 1, 0);
+            if (sp >= 3) pre[2] = specializedPipeline(dev, j.def, j.params, 2, 2);   // lit les plans 0..1
             id<MTLComputePipelineState> mainF = specializedPipeline(dev, j.def, j.params, -1, sp);
-            if (pre0 && (sp == 1 || pre1) && mainF) {
+            bool preOk = mainF != nil;
+            for (int p = 0; p < sp; ++p) preOk = preOk && pre[p];
+            if (preOk) {
                 const NSUInteger plane = (NSUInteger)j.width * j.height * 4 * sizeof(float);
                 if (j.scratch->skinBytes < plane * sp || !j.scratch->skin) {
                     j.scratch->skin = [dev newBufferWithLength:plane * sp options:MTLResourceStorageModePrivate];
                     j.scratch->skinBytes = j.scratch->skin ? plane * sp : 0;
                 }
                 if (j.scratch->skin) {
+                    // dans l'ordre : le plan 2 lit le plan 1 ecrit juste avant (meme
+                    // tampon, regions disjointes ; les encodeurs s'enchainent)
                     for (int p = 0; p < sp; ++p)
-                        encodeStage(cb, p == 0 ? pre0 : pre1, j.params, j.def->paramsSize, input, inRow, j.scratch->skin,
-                                    j.width * 4, j.width, j.height, j.flipY, nil, plane * p);
+                        encodeStage(cb, pre[p], j.params, j.def->paramsSize, input, inRow, j.scratch->skin,
+                                    j.width * 4, j.width, j.height, j.flipY, p >= 2 ? j.scratch->skin : nil, plane * p);
                     skinAux = j.scratch->skin;
                     pso = mainF;
                 }

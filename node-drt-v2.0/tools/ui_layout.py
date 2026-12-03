@@ -63,7 +63,7 @@ def vector(color, key, dens, sat, hs, ht):
 
 # Bulles d'aide : vocabulaire de coloriste, quelques mots (v2). Appliquees a la fin du
 # fichier sur chaque reglage, elles remplacent les textes longs du DCTL.
-SHORT_HINTS = {'drt_mode': 'On: display output. Off: no OpenDRT at all - the tools act on the scene and the node outputs log in the input space, for the DRT of your timeline.', 'in_gamut': 'Source gamut.', 'in_oetf': 'Source log encoding.', 'display_encoding_preset': 'Output display standard.', 'tn_Lp': 'Display peak luminance (nits).', 'tn_gb': 'HDR mid-grey lift.', 'pt_hdr': 'HDR highlight chroma retention.', 'out_clamp': 'Clamp to display range.', 'wb_preset': 'Scene illuminant.', 'wb_kelvin': 'Illuminant CCT.', 'wb_temp': 'Temperature offset.', 'wb_tint': 'Tint offset (green/magenta).', 'wb_bypass': 'Bypass illuminant.', '_cwp': 'Creative white point.', '_cwp_rng': 'Creative white range.', 'cw_bypass': 'Bypass creative white.', 'white_reset': 'Reset White.', 'look_preset': 'Film print look.', 'look_intensity': 'Look mix.', 'look_bypass': 'Bypass look.', 'print_tone_sel': 'Print toning.', 'tone_intensity': 'Toning mix.', 'tone_bypass': 'Bypass toning.', 'tonescale_preset': 'Tone curve preset.', 'ts_intensity': 'Tone curve mix.', 'tone_curve_bypass': "Use the look's native curve.", 'look_reset': 'Reset Look.', 'col_chroma': 'Global chroma.', 'col_ptw': 'Path-to-white rate.', 'col_onset': 'Path-to-white onset.', 'col_weight': 'Subtractive saturation.', 'col_dens': 'Colour density (film).', 'col_bypass': 'Bypass Color.', 'color_reset': 'Reset Color.', 'dp_boost': 'Density gain, all colours.', 'dp_bypass': 'Bypass Density.', 'dp_hi': 'Highlight density.', 'dp_mid': 'Midtone density.', 'dp_sh': 'Shadow density.', 'dp_zpiv': 'Zone pivot.', 'dp_zsoft': 'Zone crossover softness.', 'dp_zones_smooth': 'Matte blur.', 'dp_show_zones': 'Show zone matte.', 'dp_zones_bypass': 'Bypass zones.', 'dp_zones_reset': 'Reset zones.', 'dp_red': 'Red density.', 'dp_yellow': 'Yellow density.', 'dp_green': 'Green density.', 'dp_cyan': 'Cyan density.', 'dp_blue': 'Blue density.', 'dp_magenta': 'Magenta density.', 'dp_red_rng': 'Red hue width.', 'dp_yellow_rng': 'Yellow hue width.', 'dp_green_rng': 'Green hue width.', 'dp_cyan_rng': 'Cyan hue width.', 'dp_blue_rng': 'Blue hue width.', 'dp_magenta_rng': 'Magenta hue width.', 'dp_focus': 'Saturation threshold.', 'dp_colors_smooth': 'Matte blur.', 'dp_show': 'Show colour matte.', 'dp_colors_bypass': 'Bypass colours.', 'density_reset': 'Reset colour density.', 'trim_crv': 'Curve overlay (linked to Scopes).', 'trim_con': 'Log contrast.', 'trim_piv': 'Contrast pivot.', 'trim_ovl': 'Overlay contrast.', 'trim_blift': 'Black lift (toe).', 'trim_blift_pv': 'Lift range.', 'trim_wroll': 'White roll-off (shoulder).', 'trim_wroll_pv': 'Shoulder start.', 'trim_sh': 'Shadow contrast.', 'trim_con_bypass': 'Bypass Contrast.', 'trim_hp': 'Highlight chroma.', 'trim_hd': 'Highlight density.', 'trim_hs': 'Highlight saturation.', 'trim_br': 'Saturated colour luminance.', 'trim_hl_bypass': 'Bypass Highlights.', 'trim_mp': 'Midtone chroma.', 'trim_mp_pv': 'Midtone chroma pivot.', 'trim_mid_bypass': 'Bypass Midtones.', 'trim_reset': 'Reset Trims.', 'skin_zones': 'Show skin matte.', 'skin_mhc': 'Hue centre.', 'skin_mhue': 'Hue width.', 'skin_msl': 'Low saturation limit.', 'skin_msx': 'High saturation limit.', 'skin_mdk': 'Low luminance limit.', 'skin_soft': 'Qualifier softness.', 'skin_medge': 'Matte blur.', 'skin_mask_reset': 'Reset matte.', 'trim_skin': 'Pull to skin tone line.', 'trim_skin_sat': 'Skin saturation.', 'skin_r': 'Skin red gain (linear, stops).', 'skin_g': 'Skin green gain (linear, stops).', 'skin_b': 'Skin blue gain (linear, stops).', 'skin_chk2': 'Skin tone line deviation (same as Scopes).', 'skin_col_bypass': 'Bypass skin colour.', 'skin_hi': 'Skin highlights exposure.', 'skin_mid': 'Skin midtones exposure.', 'skin_sh': 'Skin shadows exposure.', 'skin_piv': 'Skin zone pivot.', 'skin_light_bypass': 'Bypass skin light.', 'skin_reset': 'Reset Skin.', 'skin_bypass': 'Bypass all skin corrections.', 'skin_int': 'Amount of the whole Skin section.', 'tx_gr_on': 'Film grain.', 'tx_gr_gauge': 'Film gauge.', 'tx_gr_amt': 'Grain amount.', 'tx_gr_size': 'Grain size.', 'tx_gr_col': 'Grain chroma.', 'tx_gr_sh': 'Grain, shadows.', 'tx_gr_md': 'Grain, midtones.', 'tx_gr_hi': 'Grain, highlights.', 'tx_gr_anim': 'Animated grain.', 'tx_gr_seed': 'Grain seed.', 'tx_gr_bypass': 'Bypass grain.', 'texture_reset': 'Reset Texture.', 'crv_enable': 'Curve overlay (linked to Trims).', 'crv_size': 'Curve overlay size.', 'fc_overlay': 'False colour (stops).', 'skin_check': 'Skin tone line deviation.', 'legend': 'Overlay legend.', 'credits': 'Credits and licences.'}
+SHORT_HINTS = {'drt_mode': 'On: display output. Off: no OpenDRT at all - the tools act on the scene and the node outputs log in the input space, for the DRT of your timeline.', 'in_gamut': 'Source gamut.', 'in_oetf': 'Source log encoding.', 'display_encoding_preset': 'Output display standard.', 'tn_Lp': 'Display peak luminance (nits).', 'tn_gb': 'HDR mid-grey lift.', 'pt_hdr': 'HDR highlight chroma retention.', 'out_clamp': 'Clamp to display range.', 'wb_preset': 'Scene illuminant.', 'wb_kelvin': 'Illuminant CCT.', 'wb_temp': 'Temperature offset.', 'wb_tint': 'Tint offset (green/magenta).', 'wb_bypass': 'Bypass illuminant.', '_cwp': 'Creative white point.', '_cwp_rng': 'Creative white range.', 'cw_bypass': 'Bypass creative white.', 'white_reset': 'Reset White.', 'look_preset': 'Film print look.', 'look_intensity': 'Look mix.', 'look_bypass': 'Bypass look.', 'print_tone_sel': 'Print toning.', 'tone_intensity': 'Toning mix.', 'tone_bypass': 'Bypass toning.', 'tonescale_preset': 'Tone curve preset.', 'ts_intensity': 'Tone curve mix.', 'tone_curve_bypass': "Use the look's native curve.", 'look_reset': 'Reset Look.', 'col_chroma': 'Global chroma.', 'col_ptw': 'Path-to-white rate.', 'col_onset': 'Path-to-white onset.', 'col_weight': 'Subtractive saturation.', 'col_dens': 'Colour density (film).', 'col_bypass': 'Bypass Color.', 'color_reset': 'Reset Color.', 'dp_boost': 'Density gain, all colours.', 'dp_bypass': 'Bypass Density.', 'dp_hi': 'Highlight density.', 'dp_mid': 'Midtone density.', 'dp_sh': 'Shadow density.', 'dp_zpiv': 'Zone pivot.', 'dp_zsoft': 'Zone crossover softness.', 'dp_zones_smooth': 'Matte blur.', 'dp_show_zones': 'Show zone matte.', 'dp_zones_bypass': 'Bypass zones.', 'dp_zones_reset': 'Reset zones.', 'dp_red': 'Red density.', 'dp_yellow': 'Yellow density.', 'dp_green': 'Green density.', 'dp_cyan': 'Cyan density.', 'dp_blue': 'Blue density.', 'dp_magenta': 'Magenta density.', 'dp_red_rng': 'Red hue width.', 'dp_yellow_rng': 'Yellow hue width.', 'dp_green_rng': 'Green hue width.', 'dp_cyan_rng': 'Cyan hue width.', 'dp_blue_rng': 'Blue hue width.', 'dp_magenta_rng': 'Magenta hue width.', 'dp_focus': 'Saturation threshold.', 'dp_colors_smooth': 'Matte blur.', 'dp_show': 'Show colour matte.', 'dp_colors_bypass': 'Bypass colours.', 'density_reset': 'Reset colour density.', 'trim_crv': 'Curve overlay (linked to Scopes).', 'trim_con': 'Log contrast.', 'trim_piv': 'Contrast pivot.', 'trim_ovl': 'Overlay contrast.', 'trim_blift': 'Black lift (toe).', 'trim_blift_pv': 'Lift range.', 'trim_wroll': 'White roll-off (shoulder).', 'trim_wroll_pv': 'Shoulder start.', 'trim_sh': 'Shadow contrast.', 'trim_con_bypass': 'Bypass Contrast.', 'trim_hp': 'Highlight chroma.', 'trim_hd': 'Highlight density.', 'trim_hs': 'Highlight saturation.', 'trim_br': 'Saturated colour luminance.', 'trim_hl_bypass': 'Bypass Highlights.', 'trim_mp': 'Midtone chroma.', 'trim_mp_pv': 'Midtone chroma pivot.', 'trim_mid_bypass': 'Bypass Midtones.', 'trim_reset': 'Reset Trims.', 'skin_zones': 'Show skin matte.', 'skn_ckm': 'Light the shot was made in.', 'skn_sel': 'Opens or tightens the key.', 'skn_soft': 'Key feather and spatial blur.', 'skn_hue': 'Key centre hue.', 'skn_wide': 'Key hue width.', 'skn_bal': 'Skews the hue window.', 'skn_tilt': 'Hue follows brightness.', 'skn_rec': 'Recovers tinted skin.', 'skn_clo': 'Lower chroma bound.', 'skn_chi': 'Upper chroma bound.', 'skn_llo': 'Lower luma bound.', 'skn_lhi': 'Upper luma bound.', 'skn_mop': 'Show Mask opacity.', 'skn_sat': 'Skin saturation (subtractive).', 'skn_lum': 'Skin exposure, neutral.', 'skn_con': 'Skin contrast, grey pivot.', 'skn_r': 'Skin red gain (linear).', 'skn_g': 'Skin green gain (linear).', 'skn_b': 'Skin blue gain (linear).', 'skn_rbal': 'Pulls red hot spots to yellow.', 'skn_zsoft': 'Zone crossover softness.', 'skin_mask_reset': 'Reset matte.', 'skin_chk2': 'Skin tone line deviation (same as Scopes).', 'skin_col_bypass': 'Bypass skin colour.', 'skin_hi': 'Skin highlights exposure.', 'skin_mid': 'Skin midtones exposure.', 'skin_sh': 'Skin shadows exposure.', 'skin_piv': 'Skin zone pivot.', 'skin_light_bypass': 'Bypass skin light.', 'skin_reset': 'Reset Skin.', 'skin_bypass': 'Bypass all skin corrections.', 'skin_int': 'Amount of the whole Skin section.', 'tx_gr_on': 'Film grain.', 'tx_gr_gauge': 'Film gauge.', 'tx_gr_amt': 'Grain amount.', 'tx_gr_size': 'Grain size.', 'tx_gr_col': 'Grain chroma.', 'tx_gr_sh': 'Grain, shadows.', 'tx_gr_md': 'Grain, midtones.', 'tx_gr_hi': 'Grain, highlights.', 'tx_gr_anim': 'Animated grain.', 'tx_gr_seed': 'Grain seed.', 'tx_gr_bypass': 'Bypass grain.', 'texture_reset': 'Reset Texture.', 'crv_enable': 'Curve overlay (linked to Trims).', 'crv_size': 'Curve overlay size.', 'fc_overlay': 'False colour (stops).', 'skin_check': 'Skin tone line deviation.', 'legend': 'Overlay legend.', 'credits': 'Credits and licences.'}
 
 PLUGINS = [
     dict(
@@ -235,30 +235,41 @@ PLUGINS = [
                 ]),
                 P('trim_reset', 'Reset Trims', synth='push', hint='Returns every control in this group, sub-sections included, to its default in one click, as a single undo step. Nothing outside the group is touched.'),
             ]},
-            # SKIN : les noms OFX trim_skin / trim_skin_sat sont gardes.
+            # SKIN : masque et couleur de NODE_SKIN v11.19 (decembre 2026).
             {'name': 'grp_skin', 'label': 'Skin', 'open': False, 'params': [
                 # MASQUE (v2) : comme un qualifieur - Show Mask d'abord, puis teinte,
                 # saturation, ombres, douceur, flou. Chaque reglage fait une chose et
                 # se voit sur Show Mask. Bipolaires, 0 = le masque mesure.
+                # V2.0 (decembre 2026) : masque et couleur = NODE_SKIN v11.19, dans
+                # l'ordre de travail de NODE_SKIN : on regarde la cle, on selectionne,
+                # on adoucit, on vise la teinte, puis on borne chroma et luma.
                 SUB('grp_skin_mask', 'Mask', [
                     P('skin_zones', 'Show Mask'),
-                    # v3 : la MEME case que Skin Check (Scopes), synchronisee par le plugin
+                    # la MEME case que Skin Check (Scopes), synchronisee par le plugin
                     TP('skin_chk2', 'Skin Check', 'bool', 0),
-                    P('skin_mhc', 'Hue Center'),
-                    P('skin_mhue', 'Hue Width'),
-                    P('skin_msl', 'Low Saturation'),
-                    P('skin_msx', 'High Saturation'),
-                    P('skin_mdk', 'Shadows Reach'),
-                    P('skin_soft', 'Softness'),
-                    P('skin_medge', 'Edge Blur'),
-                    P('skin_mask_reset', 'Reset Mask', synth='push', hint='Returns the mask controls (and Show Mask) to the mask measured on real faces in one click, as a single undo step. Color and Light are not touched.'),
+                    P('skn_ckm', 'Check Mode'),
+                    P('skn_sel', 'Skin Select'),
+                    P('skn_soft', 'Softness'),
+                    P('skn_hue', 'Skin Hue'),
+                    P('skn_wide', 'Hue Width'),
+                    P('skn_bal', 'Hue Balance'),
+                    P('skn_tilt', 'Hue Tilt'),
+                    P('skn_rec', 'Tint Recovery'),
+                    P('skn_clo', 'Chroma Low'),
+                    P('skn_chi', 'Chroma High'),
+                    P('skn_llo', 'Luma Low'),
+                    P('skn_lhi', 'Luma High'),
+                    P('skn_mop', 'Mask Opacity'),
+                    P('skin_mask_reset', 'Reset Mask', synth='push', hint='Returns the mask controls (and Show Mask) to their defaults in one click, as a single undo step. Color and Light are not touched.'),
                 ]),
                 SUB('grp_skin_col', 'Color', [
-                    P('trim_skin', 'Skin Line'),
-                    P('skin_r', 'R'),
-                    P('skin_g', 'G'),
-                    P('skin_b', 'B'),
-                    P('trim_skin_sat', 'Skin Saturation'),
+                    P('skn_sat', 'Skin Saturation'),
+                    P('skn_lum', 'Skin Luminance'),
+                    P('skn_con', 'Skin Contrast'),
+                    P('skn_r', 'Red'),
+                    P('skn_g', 'Green'),
+                    P('skn_b', 'Blue'),
+                    P('skn_rbal', 'Red Balance'),
                     P('skin_col_bypass', 'Bypass Color'),
                 ]),
                 SUB('grp_skin_light', 'Light', [
@@ -266,6 +277,7 @@ PLUGINS = [
                     P('skin_mid', 'Midtones'),
                     P('skin_sh', 'Shadows'),
                     P('skin_piv', 'Zone Pivot'),
+                    P('skn_zsoft', 'Zone Softness'),
                     P('skin_light_bypass', 'Bypass Light'),
                 ]),
                 P('skin_int', 'Skin Intensity'),   # V2.0 : dose de toute la section
@@ -316,11 +328,11 @@ PLUGINS = [
         hidden=['credits', 'trial_mark', 'drt_mode'],   # V2.0 : mode DRT Off retire (toujours On)
         about=['NODE DRT V2.0 by Samuel Drouin.',
                'EXPERIMENTAL SOFTWARE, provided AS IS, WITHOUT ANY WARRANTY and with NO REFUND. You use it at your own risk: the author accepts no liability for any problem, loss or damage arising from its use. See NOTICE-NodeDRT.txt.',
-               'V2.0: per-sub-section Reset buttons, skin R G B, Skin Check next to Show Mask, Highlight Density on the real highlights, stronger highlight Density.',
+               'V2.0: per-sub-section Reset buttons, Skin Check next to Show Mask, Highlight Density on the real highlights, stronger highlight Density. Skin Mask and Color: NODE_SKIN v11.19 by Samuel Drouin; Skin Light reads the local skin brightness (no flicker on grain).',
                'Modified OpenDRT v1.0.1 by Jed Smith, licensed GPLv3 — github.com/jedypod/open-display-transform. The rendering engine is his work; this plugin is a modified version and is distributed under the same licence, source included.',
                'Looks 1-7: parameter sets fitted against spectral print simulations by spektrafilm (Andrea Volpato, CC BY-SA 4.0, github.com/andreavolpato/spektrafilm); v2 refits their tone curves for a continuous shoulder. No LUT data is embedded.',
                'Subtractive saturation model by Nikita Petrovich, MIT licence — the Chroma control in the Color group. See MIT-SubtractiveSaturation.txt.',
-               'Skin Line turns hue in Oklab by Bjorn Ottosson (public domain / MIT), written from the published formulas.',
+               'Skin key: OKLab probe by Bjorn Ottosson (public domain / MIT), written from the published formulas.',
                'Grain: computed by the plugin on the log image before the display rendering. Strengths and gauge ratios measured on the grain model of spektrafilm (Andrea Volpato); overall level from Kodak published RMS granularity. No code or data of another product is included.',
                'Density: from RELIEF by Samuel Drouin - density by zone and by colour, with hue windows in Oklab by Bjorn Ottosson (public domain / MIT), written from the published formulas.',
                'OpenFX support library: Academy Software Foundation, BSD 3-Clause.'],

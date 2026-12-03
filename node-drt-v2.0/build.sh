@@ -95,8 +95,21 @@ sed -i '' -e 's#>NodeDRT<#>NodeDRT3<#g' -e 's#>NodeDRT.ofx<#>NodeDRT3.ofx<#g' \
           -e 's#com.nodeone.ofx.drt<#com.nodeone.ofx.drt3<#g' "$V3/Contents/Info.plist"
 
 step "4/4  Signing (ad-hoc)"
-codesign --force --deep --sign - "$V3" >> "$LOG" 2>&1 \
-  || { echo "codesign failed"; exit 1; }
+# The project may live on an external drive (exFAT/FAT): codesign refuses the
+# AppleDouble "._" files macOS writes there. Sign a clean copy on the system
+# disk (APFS), then bring it back without extended attributes.
+SIGN_TMP=$(mktemp -d /tmp/nodedrt_sign.XXXXXX)
+ditto --norsrc --noextattr "$V3" "$SIGN_TMP/NodeDRT3.ofx.bundle" >> "$LOG" 2>&1
+find "$SIGN_TMP" -name '._*' -delete
+xattr -cr "$SIGN_TMP/NodeDRT3.ofx.bundle" 2>/dev/null
+if codesign --force --deep --sign - "$SIGN_TMP/NodeDRT3.ofx.bundle" >> "$LOG" 2>&1 \
+   && codesign --verify --deep --strict "$SIGN_TMP/NodeDRT3.ofx.bundle" >> "$LOG" 2>&1; then
+  rm -rf "$V3"
+  ditto --norsrc --noextattr "$SIGN_TMP/NodeDRT3.ofx.bundle" "$V3"
+  rm -rf "$SIGN_TMP"
+else
+  echo "codesign failed"; rm -rf "$SIGN_TMP"; exit 1
+fi
 
 echo
 echo "Built:  $V3    (Node DRT V2.0, GPLv3)"
@@ -107,7 +120,9 @@ if [ "${1:-}" = "install" ]; then
   # only Node DRT v3 is installed or replaced; Node DRT 1.x and v2 are left untouched
   sudo mkdir -p "$DEST" && \
   sudo rm -rf "$DEST/NodeDRT3.ofx.bundle" && \
-  sudo cp -R "$V3" "$DEST/" && \
+  sudo ditto --norsrc --noextattr "$V3" "$DEST/NodeDRT3.ofx.bundle" && \
+  sudo find "$DEST/NodeDRT3.ofx.bundle" -name '._*' -delete && \
+  codesign --verify --deep --strict "$DEST/NodeDRT3.ofx.bundle" && \
   sudo chmod -R a+rX "$DEST/NodeDRT3.ofx.bundle" && \
   sudo xattr -dr com.apple.quarantine "$DEST/NodeDRT3.ofx.bundle" 2>/dev/null
   echo "Installed Node DRT V2.0 next to v2 and 1.x. Restart DaVinci Resolve: OpenFX > Node_One > Node DRT V2.0."

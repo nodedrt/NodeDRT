@@ -36,9 +36,16 @@ project is not affiliated with him. <https://github.com/jedypod/open-display-tra
 
 - **Highlight Density** acts earlier on real highlights (skin, sky), not
   mostly on speculars, in Density and in Trims.
-- **Skin**: R, G, B gains for the skin in linear light, a reworked Skin Line,
-  Skin Check limited to the skin, an overall Skin Intensity and a Bypass Skin.
-  Skin Check also sits next to Show Mask.
+- **Skin, rebuilt on NODE_SKIN** (December 2026): the mask and colour of the
+  Skin section are now the NODE_SKIN qualifier (Skin Select, Softness, Hue,
+  Hue Width, Balance, Tilt, Tint Recovery, Chroma and Luma ranges, Show Mask,
+  Skin Check with several modes) and its colour engine (Saturation, Luminance,
+  Contrast, R, G, B, Red Balance, in linear light). Skin Line is gone.
+  **Light** is rebuilt: the zone and the skin weight are read on the colour
+  averaged over 1.7 % of the frame height, decided once, computed on a grid
+  and interpolated - steady on playback (no moving dark patches), no banding,
+  and about 3x faster than a per-pixel version. Skin settings saved with an
+  earlier V2.0 build do not carry over.
 - **A Reset per sub-section** instead of one per section.
 - **Faster** Metal rendering, with no change to the picture.
 
