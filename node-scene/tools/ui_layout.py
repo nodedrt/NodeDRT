@@ -218,6 +218,7 @@ PLUGINS = [
                 SUB('grp_skin_mask', 'Mask', [
                     P('skin_zones', 'Show Mask'),
                     # v3 : la MEME case que Skin Check (Scopes), synchronisee par le plugin
+                    TP('skin_chk2', 'Skin Check', 'bool', 0),
                     P('skin_mhc', 'Hue Center'),
                     P('skin_mhue', 'Hue Width'),
                     P('skin_msl', 'Low Saturation'),
@@ -282,9 +283,12 @@ PLUGINS = [
             ]},
             {'name': 'grp_view', 'label': 'Scopes', 'open': False, 'params': [
                 P('crv_enable', 'Curve View'), P('crv_size', 'Curve Size'),
+                P('fc_overlay', 'False Color Stops'),
+                P('skin_check', 'Skin Check'),
+                P('legend', 'Legend'),
             ]},
         ],
-        hidden=['credits', 'trial_mark', 'drt_mode', 'display_encoding_preset', 'tn_Lp', 'tn_gb', 'pt_hdr', 'out_clamp', 'look_preset', 'look_intensity', 'look_bypass', 'print_tone_sel', 'tone_intensity', 'tone_bypass', 'tonescale_preset', 'ts_intensity', 'tone_curve_bypass', 'fc_overlay', 'skin_check', 'legend'],   # NODE SCENE : sans DRT ni looks
+        hidden=['credits', 'trial_mark', 'drt_mode', 'display_encoding_preset', 'tn_Lp', 'tn_gb', 'pt_hdr', 'out_clamp', 'look_preset', 'look_intensity', 'look_bypass', 'print_tone_sel', 'tone_intensity', 'tone_bypass', 'tonescale_preset', 'ts_intensity', 'tone_curve_bypass'],   # NODE SCENE : sans DRT ni looks
         about=['NODE SCENE by Samuel Drouin - the little brother of NODE DRT: every scene tool, no display rendering, no looks. It works on your timeline (DaVinci Wide Gamut / Intermediate by default) and outputs log in the same space, for the DRT or output transform of your choice placed after it.',
                'EXPERIMENTAL SOFTWARE, provided AS IS, WITHOUT ANY WARRANTY and with NO REFUND. You use it at your own risk: the author accepts no liability for any problem, loss or damage arising from its use. See NOTICE-NodeDRT.txt.',
                'Modified OpenDRT v1.0.1 by Jed Smith, licensed GPLv3 — github.com/jedypod/open-display-transform. The rendering engine is his work; this plugin is a modified version and is distributed under the same licence, source included.',

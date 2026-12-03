@@ -3378,6 +3378,19 @@ __DEVICE__ float off_ts_inv(float y) {
 
 
 
+__DEVICE__ float off_ts_fwd(float x) {
+  float lo = 0.0f, hi = 0.985f;
+  if (x <= off_ts_inv(0.0f)) return 0.0f;
+  if (x >= off_ts_inv(hi)) return hi;
+  for (int i = 0; i < 22; ++i) {
+    const float m = 0.5f*(lo + hi);
+    if (off_ts_inv(m) < x) lo = m; else hi = m;
+  }
+  return 0.5f*(lo + hi);
+}
+
+
+
 
 
 __DEVICE__ float off_soft_top(float c) {
@@ -5634,6 +5647,49 @@ __DEVICE__ float3 dctl_transform(__PARAMSREF__ DctlParams& P_, int p_Width, int 
     }
     
     
+    
+    if (fc_overlay == 1) {
+      float3 fcs = off_fc_scene(fc_zone_of(fc_stops));
+      const float zh = res.y, zw = res.x;
+      const float zpx = pos.x + 0.5f, zpy = pos.y + 0.5f;
+      const float zgp = 0.004f*zh;
+      const float zcw = _fminf(0.060f*zh, (0.92f*zw - 14.0f*zgp)/15.0f);
+      const float zch = _fminf(0.042f*zh, 0.75f*zcw);
+      const float zpd = 0.012f*zh;
+      const float zbw = _fmaxf(1.0f, 0.0020f*zh);
+      const float zblk = 15.0f*zcw + 14.0f*zgp;
+      const float zx0 = 0.5f*(zw - zblk);
+      const float zcy = zh - 0.040f*zh - 0.5f*zch;
+      const float zsf = _fmaxf(1.0f, _floorf(_fminf(0.006f*zh, 0.11f*zcw) + 0.5f));
+      if (legend == 1 && zpy > zcy - 0.5f*zch - zpd - 2.0f && zpy < zcy + 0.5f*zch + zpd + 2.0f &&
+          zpx > zx0 - zpd - 2.0f && zpx < zx0 + zblk + zpd + 2.0f) {
+        const float apz = ovl_cov(ovl_rrect_sdf(zpx, zpy, 0.5f*zw, zcy, 0.5f*zblk + zpd, 0.5f*zch + zpd, 0.30f*zch));
+        fcs = off_mix3(fcs, off_grey_scene(0.0800f), apz);
+        for (int i = 0; i < 15; ++i) {
+          const int z = i - 7;
+          const float ccx = zx0 + (float)i*(zcw + zgp) + 0.5f*zcw;
+          const float aout = ovl_cov(ovl_rrect_sdf(zpx, zpy, ccx, zcy, 0.5f*zcw + zbw, 0.5f*zch + zbw, 0.12f*zch + zbw));
+          if (aout <= 0.0f) continue;
+          fcs = off_mix3(fcs, off_grey_scene(0.3200f), aout);
+          const float a = ovl_cov(ovl_rrect_sdf(zpx, zpy, ccx, zcy, 0.5f*zcw, 0.5f*zch, 0.12f*zch));
+          if (a <= 0.0f) continue;
+          fcs = off_mix3(fcs, off_fc_scene(z), a);
+          const float ly = zcy - 2.5f*zsf;
+          float tc;
+          if (z > 0)      tc = _fmaxf(ovl_glyph_cov(zpx, zpy, ccx - 3.5f*zsf, ly, zsf, 10),
+                                      ovl_glyph_cov(zpx, zpy, ccx + 0.5f*zsf, ly, zsf, z));
+          else if (z < 0) tc = _fmaxf(ovl_glyph_cov(zpx, zpy, ccx - 3.5f*zsf, ly, zsf, 11),
+                                      ovl_glyph_cov(zpx, zpy, ccx + 0.5f*zsf, ly, zsf, -z));
+          else            tc = ovl_glyph_cov(zpx, zpy, ccx - 1.5f*zsf, ly, zsf, 0);
+          const float3 sw = fc_zone_color(z);
+          const float lum_sw = 0.2126f*sw.x + 0.7152f*sw.y + 0.0722f*sw.z;
+          fcs = off_mix3(fcs, off_grey_scene((lum_sw > 0.5000f) ? 0.0f : 0.9000f), tc);
+        }
+      }
+      rgb = vdot(off_p3_to_w, fcs);
+    }
+    
+    
     if (skin_zones == 1) {
       const int mc = (((trim_skin_sat*skin_int) != 0.0f || (trim_skin*skin_int) > 0.0f || (skin_r*skin_int) != 0.0f || (skin_g*skin_int) != 0.0f || (skin_b*skin_int) != 0.0f) && !(skin_col_bypass || skin_bypass)) ? 1 : 0;
       const int ml = (((skin_hi*skin_int) != 0.0f || (skin_mid*skin_int) != 0.0f || (skin_sh*skin_int) != 0.0f) && !(skin_light_bypass || skin_bypass)) ? 1 : 0;
@@ -5655,8 +5711,49 @@ __DEVICE__ float3 dctl_transform(__PARAMSREF__ DctlParams& P_, int p_Width, int 
       rgb = make_float3(sm_g + (sm_cyan.x - sm_g)*mk, sm_g + (sm_cyan.y - sm_g)*mk, sm_g + (sm_cyan.z - sm_g)*mk);
     }
     
+    const float3 sc_lin = rgb;     
     rgb = vdot(off_w_to_in, rgb);
     rgb = make_float3(off_enc(rgb.x, in_oetf), off_enc(rgb.y, in_oetf), off_enc(rgb.z, in_oetf));
+    
+    
+    
+    
+    if (skin_check == 1) {
+      const dctl_float3x3 sc_w_to_709 = mult_f33_f33_off(off_inv3x3(matrix_rec709_to_xyz), matrix_davinciwg_to_xyz);
+      const float3 sc_d = vdot(sc_w_to_709, sc_lin);
+      const float3 sc_before = make_float3(spowf(off_ts_fwd(sc_d.x), 1.0f/2.4f), spowf(off_ts_fwd(sc_d.y), 1.0f/2.4f),
+                                           spowf(off_ts_fwd(sc_d.z), 1.0f/2.4f));
+      float3 cr = sc_before;
+      const float3 sl = make_float3(spowf(cr.x, 2.4f), spowf(cr.y, 2.4f), spowf(cr.z, 2.4f));
+      const float A0 = -0.012061f, B0 = 0.014794f;
+      const float rac = 0.73728f, rbc = 0.67559f;
+      const float3 pq = skchk_probe(sl);
+      const float Lnc = _fmaxf(pq.z, 1.0e-4f);
+      const float anc = pq.x/Lnc - A0, bnc = pq.y/Lnc - B0;
+      const float uc = anc*rac + bnc*rbc, vc = bnc*rac - anc*rbc;
+      const float nc = _sqrtf(_fmaxf(uc*uc + vc*vc, 0.0f));
+      const float tc = clampf(vc/(nc + uc + 1.0e-9f), -1.0e6f, 1.0e6f);
+      const float tY = _sinf(4.5f*0.0087266463f)/_cosf(4.5f*0.0087266463f);
+      const float tF = _sinf(25.0f*0.0087266463f)/_cosf(25.0f*0.0087266463f);
+      const float stepv = _powf(smootherstep(tY, tF, _fabs(tc)), 0.45f);
+      const float ccon = smootherstep(0.015f, 0.038f, nc);
+      const float sgnc = (tc >= 0.0f) ? 1.0f : 0.0f;
+      const float wGc = stepv*sgnc, wMc = stepv*(1.0f - sgnc), wYc = 1.0f - stepv;
+      const float ccx = wYc*1.000f + wMc*1.000f;
+      const float ccy = wYc*0.950f + wGc*1.000f;
+      const float ccz = wGc*0.120f + wMc*1.000f;
+      const float Vc = _fmaxf(cr.x, _fmaxf(cr.y, cr.z));
+      const float3 klab = ovl_oklab(sl);
+      const float kC = _sqrtf(klab.y*klab.y + klab.z*klab.z);
+      float pwc = ovl_band(kC, 0.010f, 0.032f)*(1.0f - ovl_band(kC, 0.085f, 0.115f));
+      pwc = pwc*smootherstep(0.004f, 0.020f, Vc)*ccon*_clampf(sk_w_scene, 0.0f, 1.0f);
+      cr.x = cr.x + pwc*(ccx*0.52f - cr.x);
+      cr.y = cr.y + pwc*(ccy*0.52f - cr.y);
+      cr.z = cr.z + pwc*(ccz*0.52f - cr.z);
+      if (legend == 1) cr = draw_check_legend(cr, (float)p_X, (float)p_Y, res.x, res.y);
+      const dctl_float3x3 sc_p3_to_in = mult_f33_f33_off(off_inv3x3(in_to_xyz), off_inv3x3(matrix_xyz_to_p3d65));
+      rgb = off_finish(rgb, cr, sc_before, sc_p3_to_in, in_oetf);
+    }
     
     if (crv_enable == 1) {
       float cn = crv_val.y;

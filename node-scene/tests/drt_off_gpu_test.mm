@@ -110,7 +110,7 @@ int main(int argc, char** argv)
         std::vector<float> img = makeImg(W, H);
         id<MTLBuffer> src = [dev newBufferWithBytes:img.data() length:img.size() * 4 options:MTLResourceStorageModeShared];
         id<MTLBuffer> dst = [dev newBufferWithLength:img.size() * 4 options:MTLResourceStorageModeShared];
-        const char* sc[] = {"drt_mode=1", "trim_con=0.5 trim_hd=1 trim_hs=0.5 col_chroma=1.4", "_cwp=3 col_ptw=0.3 trim_blift=1 trim_wroll=1 trim_sh=0.5 trim_br=1", "trim_skin=1 skin_r=0.5 trim_skin_sat=0.6 skin_mid=0.5 skin_zones=1", "crv_enable=1 trim_mp=0.7 wb_temp=0.6", "in_gamut=9 in_oetf=8 trim_con=0.3 trim_hp=-1", "skin_zones=1", "skin_zones=1 skin_hi=0.5 trim_skin_sat=0.4"};
+        const char* sc[] = {"drt_mode=1", "trim_con=0.5 trim_hd=1 trim_hs=0.5 col_chroma=1.4", "_cwp=3 col_ptw=0.3 trim_blift=1 trim_wroll=1 trim_sh=0.5 trim_br=1", "trim_skin=1 skin_r=0.5 trim_skin_sat=0.6 skin_mid=0.5 skin_zones=1", "crv_enable=1 trim_mp=0.7 wb_temp=0.6", "in_gamut=9 in_oetf=8 trim_con=0.3 trim_hp=-1", "skin_zones=1", "skin_zones=1 skin_hi=0.5 trim_skin_sat=0.4", "fc_overlay=1", "skin_check=1", "fc_overlay=1 skin_check=1 legend=0 trim_skin=0.5"};
         double worst = 0;
         for (const char* S : sc) {
             std::vector<uint32_t> block = makeBlock(S);
