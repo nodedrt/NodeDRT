@@ -39,7 +39,7 @@ project is not affiliated with him. <https://github.com/jedypod/open-display-tra
 - **Skin, rebuilt on NODE_SKIN** (December 2026): the mask and colour of the
   Skin section are now the NODE_SKIN qualifier (Skin Select, Softness, Hue,
   Hue Width, Balance, Tilt, Tint Recovery, Chroma and Luma ranges, Show Mask,
-  Skin Check with several modes) and its colour engine (Saturation, Luminance,
+  Skin Check) and its colour engine (Saturation, Luminance,
   Contrast, R, G, B, Red Balance, in linear light). Skin Line stays, now
   weighted by the NODE_SKIN key. Skin Check uses clear solid colours (gold,
   green, magenta), measured on display light - identical on every output.

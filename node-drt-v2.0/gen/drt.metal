@@ -166,7 +166,6 @@ enum { look0, look1, look2, look3, look4, look5, look6, look7 };
 enum { ptn0, ptn1, ptn2, ptn3, ptn4, ptn5, ptn6, ptn7, ptn8 };
 enum { wb0, wb1, wb2, wb3, wb4, wb5, wb6, wb7, wb8, wb9, wb10, wb11, wb12, wb13, wb14, wb15, wb16, wb17 };
 enum { _cwp0, _cwp1, _cwp2, _cwp3, _cwp4 };
-enum { ckDay, ckShade, ckGolden, ckBlue, ckTung };
 enum { tsprst0, tsprst1, tsprst2, tsprst3, tsprst4, tsprst5, tsprst6, tsprst7, tsprst8, tsprst9 };
 enum { cr0, cr1, cr2, cr3, cr4, cr5, cr6, cr7, cr8, cr9 };
 enum { rec1886, srgb, displayp3, rec2100pq, rec2100hlg, dolbypq };
@@ -239,7 +238,6 @@ struct DctlParams {
     float skn_llo;
     float skn_lhi;
     float skn_mop;
-    int skn_ckm;
     float skn_zsoft;
     int skin_bypass;
     float skin_piv;
@@ -598,11 +596,6 @@ struct DctlParams {
 #else
 #define NODEONE_PV_skn_mop (P_.skn_mop)
 #endif
-#ifdef NODEONE_SPEC_skn_ckm
-#define NODEONE_PV_skn_ckm (NODEONE_SPEC_skn_ckm)
-#else
-#define NODEONE_PV_skn_ckm (P_.skn_ckm)
-#endif
 #ifdef NODEONE_SPEC_skn_zsoft
 #define NODEONE_PV_skn_zsoft (NODEONE_SPEC_skn_zsoft)
 #else
@@ -689,8 +682,6 @@ struct DctlParams {
 #define NODEONE_PV_tone_intensity (P_.tone_intensity)
 #endif
 #line 1 "NODE_DRT.dctl"
-
-
 
 
 
@@ -5024,7 +5015,7 @@ __DEVICE__ float off_liftroll(float n, float bl, float blpv, float wr, float wrp
   return out;
 }
 
-__DEVICE__ float3 dctl_transform(__PARAMSREF__ DctlParams& P_, int p_Width, int p_Height, int p_X, int p_Y, __TEXTURE__ p_TexR, __TEXTURE__ p_TexG, __TEXTURE__ p_TexB) {int in_gamut = NODEONE_PV_in_gamut; int in_oetf = NODEONE_PV_in_oetf; int drt_mode = NODEONE_PV_drt_mode; float tn_Lp = NODEONE_PV_tn_Lp; float tn_gb = NODEONE_PV_tn_gb; float pt_hdr = NODEONE_PV_pt_hdr; int out_clamp = NODEONE_PV_out_clamp; int crv_enable = NODEONE_PV_crv_enable; float crv_size = NODEONE_PV_crv_size; int fc_overlay = NODEONE_PV_fc_overlay; int skin_check = NODEONE_PV_skin_check; int legend = NODEONE_PV_legend; int look_preset = NODEONE_PV_look_preset; int look_bypass = NODEONE_PV_look_bypass; int print_tone_sel = NODEONE_PV_print_tone_sel; int tone_bypass = NODEONE_PV_tone_bypass; int wb_preset = NODEONE_PV_wb_preset; float wb_kelvin = NODEONE_PV_wb_kelvin; float wb_temp = NODEONE_PV_wb_temp; float wb_tint = NODEONE_PV_wb_tint; int wb_bypass = NODEONE_PV_wb_bypass; int cw_bypass = NODEONE_PV_cw_bypass; int _cwp = NODEONE_PV__cwp; float _cwp_rng = NODEONE_PV__cwp_rng; float col_weight = NODEONE_PV_col_weight; float col_dens = NODEONE_PV_col_dens; int col_bypass = NODEONE_PV_col_bypass; float col_chroma = NODEONE_PV_col_chroma; float col_ptw = NODEONE_PV_col_ptw; float col_onset = NODEONE_PV_col_onset; int trim_con_bypass = NODEONE_PV_trim_con_bypass; int trim_hl_bypass = NODEONE_PV_trim_hl_bypass; int trim_mid_bypass = NODEONE_PV_trim_mid_bypass; float trim_con = NODEONE_PV_trim_con; float trim_piv = NODEONE_PV_trim_piv; float trim_ovl = NODEONE_PV_trim_ovl; float trim_blift = NODEONE_PV_trim_blift; float trim_wroll = NODEONE_PV_trim_wroll; float trim_blift_pv = NODEONE_PV_trim_blift_pv; float trim_wroll_pv = NODEONE_PV_trim_wroll_pv; float trim_sh = NODEONE_PV_trim_sh; float trim_hp = NODEONE_PV_trim_hp; float trim_hd = NODEONE_PV_trim_hd; float trim_br = NODEONE_PV_trim_br; float trim_hs = NODEONE_PV_trim_hs; float trim_mp = NODEONE_PV_trim_mp; float trim_mp_pv = NODEONE_PV_trim_mp_pv; float skin_int = NODEONE_PV_skin_int; float trim_skin = NODEONE_PV_trim_skin; float skn_sat = NODEONE_PV_skn_sat; float skn_lum = NODEONE_PV_skn_lum; float skn_con = NODEONE_PV_skn_con; float skn_r = NODEONE_PV_skn_r; float skn_g = NODEONE_PV_skn_g; float skn_b = NODEONE_PV_skn_b; float skn_rbal = NODEONE_PV_skn_rbal; float skn_sel = NODEONE_PV_skn_sel; float skn_soft = NODEONE_PV_skn_soft; float skn_hue = NODEONE_PV_skn_hue; float skn_wide = NODEONE_PV_skn_wide; float skn_bal = NODEONE_PV_skn_bal; float skn_tilt = NODEONE_PV_skn_tilt; float skn_rec = NODEONE_PV_skn_rec; float skn_clo = NODEONE_PV_skn_clo; float skn_chi = NODEONE_PV_skn_chi; float skn_llo = NODEONE_PV_skn_llo; float skn_lhi = NODEONE_PV_skn_lhi; float skn_mop = NODEONE_PV_skn_mop; int skn_ckm = NODEONE_PV_skn_ckm; float skn_zsoft = NODEONE_PV_skn_zsoft; int skin_bypass = NODEONE_PV_skin_bypass; float skin_piv = NODEONE_PV_skin_piv; int skin_zones = NODEONE_PV_skin_zones; int skin_col_bypass = NODEONE_PV_skin_col_bypass; int skin_light_bypass = NODEONE_PV_skin_light_bypass; float skin_hi = NODEONE_PV_skin_hi; float skin_mid = NODEONE_PV_skin_mid; float skin_sh = NODEONE_PV_skin_sh; int tone_curve_bypass = NODEONE_PV_tone_curve_bypass; int tonescale_preset = NODEONE_PV_tonescale_preset; float ts_intensity = NODEONE_PV_ts_intensity; int credits = NODEONE_PV_credits; int trial_mark = NODEONE_PV_trial_mark; int display_encoding_preset = NODEONE_PV_display_encoding_preset; float look_intensity = NODEONE_PV_look_intensity; float tone_intensity = NODEONE_PV_tone_intensity; (void)0;
+__DEVICE__ float3 dctl_transform(__PARAMSREF__ DctlParams& P_, int p_Width, int p_Height, int p_X, int p_Y, __TEXTURE__ p_TexR, __TEXTURE__ p_TexG, __TEXTURE__ p_TexB) {int in_gamut = NODEONE_PV_in_gamut; int in_oetf = NODEONE_PV_in_oetf; int drt_mode = NODEONE_PV_drt_mode; float tn_Lp = NODEONE_PV_tn_Lp; float tn_gb = NODEONE_PV_tn_gb; float pt_hdr = NODEONE_PV_pt_hdr; int out_clamp = NODEONE_PV_out_clamp; int crv_enable = NODEONE_PV_crv_enable; float crv_size = NODEONE_PV_crv_size; int fc_overlay = NODEONE_PV_fc_overlay; int skin_check = NODEONE_PV_skin_check; int legend = NODEONE_PV_legend; int look_preset = NODEONE_PV_look_preset; int look_bypass = NODEONE_PV_look_bypass; int print_tone_sel = NODEONE_PV_print_tone_sel; int tone_bypass = NODEONE_PV_tone_bypass; int wb_preset = NODEONE_PV_wb_preset; float wb_kelvin = NODEONE_PV_wb_kelvin; float wb_temp = NODEONE_PV_wb_temp; float wb_tint = NODEONE_PV_wb_tint; int wb_bypass = NODEONE_PV_wb_bypass; int cw_bypass = NODEONE_PV_cw_bypass; int _cwp = NODEONE_PV__cwp; float _cwp_rng = NODEONE_PV__cwp_rng; float col_weight = NODEONE_PV_col_weight; float col_dens = NODEONE_PV_col_dens; int col_bypass = NODEONE_PV_col_bypass; float col_chroma = NODEONE_PV_col_chroma; float col_ptw = NODEONE_PV_col_ptw; float col_onset = NODEONE_PV_col_onset; int trim_con_bypass = NODEONE_PV_trim_con_bypass; int trim_hl_bypass = NODEONE_PV_trim_hl_bypass; int trim_mid_bypass = NODEONE_PV_trim_mid_bypass; float trim_con = NODEONE_PV_trim_con; float trim_piv = NODEONE_PV_trim_piv; float trim_ovl = NODEONE_PV_trim_ovl; float trim_blift = NODEONE_PV_trim_blift; float trim_wroll = NODEONE_PV_trim_wroll; float trim_blift_pv = NODEONE_PV_trim_blift_pv; float trim_wroll_pv = NODEONE_PV_trim_wroll_pv; float trim_sh = NODEONE_PV_trim_sh; float trim_hp = NODEONE_PV_trim_hp; float trim_hd = NODEONE_PV_trim_hd; float trim_br = NODEONE_PV_trim_br; float trim_hs = NODEONE_PV_trim_hs; float trim_mp = NODEONE_PV_trim_mp; float trim_mp_pv = NODEONE_PV_trim_mp_pv; float skin_int = NODEONE_PV_skin_int; float trim_skin = NODEONE_PV_trim_skin; float skn_sat = NODEONE_PV_skn_sat; float skn_lum = NODEONE_PV_skn_lum; float skn_con = NODEONE_PV_skn_con; float skn_r = NODEONE_PV_skn_r; float skn_g = NODEONE_PV_skn_g; float skn_b = NODEONE_PV_skn_b; float skn_rbal = NODEONE_PV_skn_rbal; float skn_sel = NODEONE_PV_skn_sel; float skn_soft = NODEONE_PV_skn_soft; float skn_hue = NODEONE_PV_skn_hue; float skn_wide = NODEONE_PV_skn_wide; float skn_bal = NODEONE_PV_skn_bal; float skn_tilt = NODEONE_PV_skn_tilt; float skn_rec = NODEONE_PV_skn_rec; float skn_clo = NODEONE_PV_skn_clo; float skn_chi = NODEONE_PV_skn_chi; float skn_llo = NODEONE_PV_skn_llo; float skn_lhi = NODEONE_PV_skn_lhi; float skn_mop = NODEONE_PV_skn_mop; float skn_zsoft = NODEONE_PV_skn_zsoft; int skin_bypass = NODEONE_PV_skin_bypass; float skin_piv = NODEONE_PV_skin_piv; int skin_zones = NODEONE_PV_skin_zones; int skin_col_bypass = NODEONE_PV_skin_col_bypass; int skin_light_bypass = NODEONE_PV_skin_light_bypass; float skin_hi = NODEONE_PV_skin_hi; float skin_mid = NODEONE_PV_skin_mid; float skin_sh = NODEONE_PV_skin_sh; int tone_curve_bypass = NODEONE_PV_tone_curve_bypass; int tonescale_preset = NODEONE_PV_tonescale_preset; float ts_intensity = NODEONE_PV_ts_intensity; int credits = NODEONE_PV_credits; int trial_mark = NODEONE_PV_trial_mark; int display_encoding_preset = NODEONE_PV_display_encoding_preset; float look_intensity = NODEONE_PV_look_intensity; float tone_intensity = NODEONE_PV_tone_intensity; (void)0;
   
   
   
@@ -5755,14 +5746,6 @@ __DEVICE__ float3 dctl_transform(__PARAMSREF__ DctlParams& P_, int p_Width, int 
       float3 skq_t = skn_tap(make_float3(_tex2D(p_TexR, p_X, p_Y), _tex2D(p_TexG, p_X, p_Y), _tex2D(p_TexB, p_X, p_Y)),
                        in_oetf, skn_tdw, skq_hue, skq_tlt, skq_hwP, skq_hwN, skq_cLo, skq_cHi, skq_cwLo, skq_cwHi,
                        skq_lLo, skq_lHi, skq_lwLo, skq_lwHi, skq_dsc, skq_sfw, skq_rec);
-      
-      
-      
-      
-      if (p_Y == 0 && p_X < 3 && skin_check == 1 && (int)skn_ckm >= 1) {
-        const float3 skq_g = skn_survey(p_TexR, p_TexG, p_TexB, p_Width, p_Height, in_oetf, skn_tdw, skn_ckE((int)skn_ckm));
-        skq_t.z = p_X == 0 ? skq_g.x : (p_X == 1 ? skq_g.y : skq_g.z);
-      }
       return skq_t;
     }
 #endif
@@ -6910,9 +6893,8 @@ __DEVICE__ float3 dctl_transform(__PARAMSREF__ DctlParams& P_, int p_Width, int 
     
     
     
-    const int ckm = (int)skn_ckm;
+    const int ckm = 0;   
     float3 ck_g = make_float3(1.0f, 1.0f, 1.0f);
-    if (ckm >= 1) ck_g = SKN_SURVEY(p_TexR, p_TexG, p_TexB, p_Width, p_Height, in_oetf, skn_tdw, ckm);
     float3 pq  = skn_probe709_g(sl, ck_g);
     float  Lnc = _fmaxf(pq.z, 1.0e-4f);
     float  anc = pq.x / Lnc - A0;

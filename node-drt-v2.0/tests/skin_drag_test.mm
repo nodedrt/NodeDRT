@@ -120,13 +120,13 @@ int main(int argc, char** argv)
             {"Mask Opacity 1 -> 0.4", "skn_mop", 1.0, 0.4, 30},
             {"Show Mask off", "skin_zones", 0.0, 0.0, 20},
             {"Skin Check on", "skin_check", 1.0, 1.0, 20},
-            {"Check Mode Golden", "skn_ckm", 2.0, 2.0, 20},
             {"Green -0.4 -> 0", "skn_g", -0.4, 0.0, 40},
             {"Skin Check off", "skin_check", 0.0, 0.0, 20},
             {"Bypass Skin on", "skin_bypass", 1.0, 1.0, 20},
             {"Bypass Skin off", "skin_bypass", 0.0, 0.0, 20},
             {"Skin Intensity 1 -> 0.5", "skin_int", 1.0, 0.5, 40},
         };
+        const double dragSleep = getenv("DRAGSLEEP") ? atof(getenv("DRAGSLEEP")) : 0.02;
         double worstAll = 0;
         for (const Gesture& g : G) {
             std::vector<double> ms;
@@ -134,7 +134,7 @@ int main(int argc, char** argv)
                 const double v = g.frames > 1 ? g.from + (g.to - g.from) * f / (g.frames - 1) : g.to;
                 setParam(def, block, g.param, v);
                 ms.push_back(frame());
-                [NSThread sleepForTimeInterval:0.02];   // the user's hand: ~30 changes per second with the render
+                [NSThread sleepForTimeInterval:dragSleep];   // the user's hand: ~30 changes per second with the render
             }
             double mx = *std::max_element(ms.begin(), ms.end()), mean = 0;
             for (double m : ms) mean += m;

@@ -141,7 +141,7 @@ DEFINE_UI_TOOLTIP(fc_overlay, "Exposure in STOPS from 18 percent grey, measured 
 DEFINE_UI_PARAMS(skin_check, 🧑 Skin_Check, DCTLUI_CHECK_BOX, 0)
 DEFINE_UI_PARAMS(legend, 📋 Legend, DCTLUI_CHECK_BOX, 1)
 DEFINE_UI_TOOLTIP(legend, "Draws the legend of whichever scope is on - the exposure zones for False Color, the four steps of the scale for Skin Check, the three light zones and their limits for Show Zones. One switch for both: they are never both on, and having to remember which checkbox belonged to which scope was the sort of thing you only discover while hunting for it. Turn it off once you know the scale and want the whole frame back.")
-DEFINE_UI_TOOLTIP(skin_check, "Balance readout of the skin, taken on the finished picture. YELLOW is the target for flesh; GREEN and MAGENTA are the two directions of error, and their strength is the size of it. Correct with Red / Green / Blue in Skin > Color until faces read yellow. In Daylight or unknown light, pure yellow puts the face on Resolve's vectorscope skin tone line. It only paints where the skin key finds skin: set the key first with Show Mask. Turn it OFF before you render.")
+DEFINE_UI_TOOLTIP(skin_check, "Balance readout of the skin, taken on the finished picture. YELLOW is the target for flesh; GREEN and MAGENTA are the two directions of error, and their strength is the size of it. Correct with Red / Green / Blue in Skin > Color until faces read yellow. Pure yellow puts the face on Resolve's vectorscope skin tone line. It only paints where the skin key finds skin: set the key first with Show Mask. Turn it OFF before you render.")
 
 
 
@@ -339,8 +339,6 @@ DEFINE_UI_PARAMS(skn_lhi, ☀️ Luma_High, DCTLUI_SLIDER_FLOAT, 1.0, 0.0, 1.0, 
 DEFINE_UI_TOOLTIP(skn_lhi, "Upper brightness bound. Lower it to reject blown highlights and speculars.")
 DEFINE_UI_PARAMS(skn_mop, 🎚️ Mask_Opacity, DCTLUI_SLIDER_FLOAT, 1.0, 0.0, 1.0, 0.001)
 DEFINE_UI_TOOLTIP(skn_mop, "Doses the Show Mask matte over the picture. At 1.000 the matte is a half blend, so the face stays readable underneath.")
-DEFINE_UI_PARAMS(skn_ckm, ⚖️ Check_Mode, DCTLUI_COMBO_BOX, 0, {ckDay, ckShade, ckGolden, ckBlue, ckTung}, {Daylight or unknown light — matches the vectorscope, Shade or overcast — removes the cool, Golden hour — keeps the warmth, Blue hour — keeps the blue, Tungsten or firelight — removes the cast})
-DEFINE_UI_TOOLTIP(skn_ckm, "Pick the light the shot was made in - but read the second half of each label first. ONLY THE FIRST ENTRY AGREES WITH A VECTORSCOPE: grade to yellow and the face lands on the skin tone line. The other four assume the cast is deliberate and discount it, measured on the whole frame, so yellow means correct IN THAT LIGHT and the scope trace sits off the line by the size of the cast. The mode never tells the plugin which way the light leans - it measures that itself; you only set how much of the cast counts as intent. On a neutral shot every entry agrees.")
 DEFINE_UI_PARAMS(skn_zsoft, 🧑 Zone_Softness, DCTLUI_SLIDER_FLOAT, 0.5, 0.0, 1.0, 0.001)
 DEFINE_UI_TOOLTIP(skn_zsoft, "How gradually Shadows hands over to Midtones and Midtones to Highlights: from half a stop at 0 to four and a half stops at 1 (one and a half at 0.50, the default). Whatever the setting, a gradient across a face can never step backwards.")
 DEFINE_UI_PARAMS(skin_bypass, 🧑 Bypass_Skin, DCTLUI_CHECK_BOX, 0)
@@ -5065,14 +5063,6 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, __TEXTU
       float3 skq_t = skn_tap(make_float3(_tex2D(p_TexR, p_X, p_Y), _tex2D(p_TexG, p_X, p_Y), _tex2D(p_TexB, p_X, p_Y)),
                        in_oetf, skn_tdw, skq_hue, skq_tlt, skq_hwP, skq_hwN, skq_cLo, skq_cHi, skq_cwLo, skq_cwHi,
                        skq_lLo, skq_lHi, skq_lwLo, skq_lwHi, skq_dsc, skq_sfw, skq_rec);
-      // Check_Mode : le releve de la dominante du plan (skn_survey) ne depend
-      // que de l'image - calcule ICI une seule fois, par les pixels (0..2, 0)
-      // du plan 0 (sa composante .z, libre), au lieu d'une fois par pixel :
-      // Skin Check hors Daylight passait de 37 a 73 ms par image en UHD.
-      if (p_Y == 0 && p_X < 3 && skin_check == 1 && (int)skn_ckm >= 1) {
-        const float3 skq_g = skn_survey(p_TexR, p_TexG, p_TexB, p_Width, p_Height, in_oetf, skn_tdw, skn_ckE((int)skn_ckm));
-        skq_t.z = p_X == 0 ? skq_g.x : (p_X == 1 ? skq_g.y : skq_g.z);
-      }
       return skq_t;
     }
 #endif
@@ -6220,9 +6210,8 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, __TEXTU
     // Check_Mode (NODE_SKIN) : 0 = lumiere du jour, lecture absolue (la ligne
     // du vectorscope) ; 1..4 = la dominante du plan, relevee sur la source,
     // est en partie ou entierement escomptee.
-    const int ckm = (int)skn_ckm;
+    const int ckm = 0;   // V2.0 : lecture Daylight seule (la ligne du vectorscope)
     float3 ck_g = make_float3(1.0f, 1.0f, 1.0f);
-    if (ckm >= 1) ck_g = SKN_SURVEY(p_TexR, p_TexG, p_TexB, p_Width, p_Height, in_oetf, skn_tdw, ckm);
     float3 pq  = skn_probe709_g(sl, ck_g);
     float  Lnc = _fmaxf(pq.z, 1.0e-4f);
     float  anc = pq.x / Lnc - A0;
