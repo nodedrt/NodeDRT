@@ -7,9 +7,10 @@ V2.0.1 (4 December 2026)
     key. The cast of the shot is measured and removed for the key only; the
     picture itself is untouched, and nothing changes when Skin is off.
   - Show Mask and Skin Check: fixed on flipped OFX buffers.
-  - Renamed, same controls and same values: Chroma -> Sat HSV, Highlight
-    Saturation -> Highlight Sat HSV, Skin Saturation -> Skin Sat HSV. All three
-    are an HSV saturation (Nikita Petrovich model): V and hue held, S scaled.
+  - Renamed, same controls and same values: Chroma -> Subtractive Sat,
+    Highlight Saturation -> Highlight Subtractive Sat, Skin Saturation -> Skin
+    Subtractive Sat - the three use the subtractive saturation model of Nikita
+    Petrovich (strongest channel held, the others move).
 
 Looks 1-7
   The parametric looks of 1.2 are back (the 1.3 print tables are not used).
