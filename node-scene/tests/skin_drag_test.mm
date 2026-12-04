@@ -107,6 +107,8 @@ int main(int argc, char** argv)
         for (double t = 0; t < idle; t += 0.25) { frame(); [NSThread sleepForTimeInterval:0.25]; }
 
         static const Gesture G[] = {
+            {"Trim Contrast 0 -> 0.4 (no skin)", "trim_con", 0.0, 0.4, 40},
+            {"Trim Shadows 0 -> 0.5 (no skin)", "trim_sh", 0.0, 0.5, 40},
             {"Skin Saturation 0 -> 0.5", "skn_sat", 0.0, 0.5, 40},
             {"Skin Line 0 -> 1", "trim_skin", 0.0, 1.0, 40},
             {"Red -0.3 -> 0.3", "skn_r", -0.3, 0.3, 40},
@@ -125,6 +127,9 @@ int main(int argc, char** argv)
             {"Bypass Skin on", "skin_bypass", 1.0, 1.0, 20},
             {"Bypass Skin off", "skin_bypass", 0.0, 0.0, 20},
             {"Skin Intensity 1 -> 0.5", "skin_int", 1.0, 0.5, 40},
+            {"Look 250D (menu, skin on)", "look_preset", 1.0, 1.0, 40},
+            {"Trim Contrast 0.4 -> 0 (skin on)", "trim_con", 0.4, 0.0, 40},
+            {"Highlight Sat 0 -> 0.5 (skin on)", "trim_hs", 0.0, 0.5, 40},
         };
         const double dragSleep = getenv("DRAGSLEEP") ? atof(getenv("DRAGSLEEP")) : 0.02;
         double worstAll = 0;

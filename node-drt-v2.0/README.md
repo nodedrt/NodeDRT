@@ -43,8 +43,10 @@ project is not affiliated with him. <https://github.com/jedypod/open-display-tra
   Contrast, R, G, B, Red Balance, in linear light). Skin Line stays, now
   weighted by the NODE_SKIN key. Skin Check uses clear solid colours (gold,
   green, magenta), measured on display light - identical on every output.
-  Skin sliders stay fluid: a generic skin kernel, compiled once per session,
-  renders while a specialised variant compiles.
+  Sliders stay fluid (Skin and the rest): kernel variants that read the
+  sliders at render time are compiled ahead, in the background, and render
+  while you adjust; the fully specialised variant is compiled once the
+  settings stop moving and takes over - same picture, faster playback.
   **Light** is rebuilt: the zone and the skin weight are read on the colour
   averaged over 1.7 % of the frame height, decided once, computed on a grid
   and interpolated - steady on playback (no moving dark patches), no banding,
