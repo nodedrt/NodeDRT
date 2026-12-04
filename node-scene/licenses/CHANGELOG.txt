@@ -12,6 +12,11 @@ V2.0.1 (4 December 2026)
     coloured outline around a face. Light follows the same edge. 0 = as before.
   - Softness: the key is now blurred by a true Gaussian disc (48 samples
     instead of 24): smooth, grain-free transitions even at Softness 1.
+  - Playback: with several instances in a project (3 or more Node DRT), the
+    cache of optimised GPU kernels overflowed during playback and kernels in
+    use were thrown away and recompiled - playback fell back to slow generic
+    kernels. The cache is larger and never drops a kernel in use: measured,
+    4 instances in UHD play 1.6x faster. Same picture.
   - Renamed, same controls and same values: Chroma -> Subtractive Sat,
     Highlight Saturation -> Highlight Subtractive Sat, Skin Saturation -> Skin
     Subtractive Sat - the three use the subtractive saturation model of Nikita

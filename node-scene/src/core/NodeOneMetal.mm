@@ -160,12 +160,21 @@ struct SpecEntry {
     bool compiling = false;
     bool failed = false;
     uint64_t lastUse = 0;
+    double lastT = 0.0;      // derniere utilisation, en secondes (nowSeconds)
 };
 std::mutex& gSpecMutex = *new std::mutex;                                   // jamais detruits : voir gMutex
 std::map<std::string, SpecEntry>& gSpec = *new std::map<std::string, SpecEntry>;
 uint64_t gSpecClock = 0;
 int gSpecInFlight = 0;
-const size_t kSpecMax = 64;        // variants kept per process (a few KB each)
+// V2.0.1 : 64 ne suffisait plus. Chaque instance du plugin garde ses noyaux
+// (specialise, |SKRT, |FRT : 7 chacun avec la peau), et avec 3 Node DRT dans un
+// projet le cache debordait PENDANT LA LECTURE : le moins recemment servi - un
+// noyau de l'image en cours - etait jete, recompile, rejete... la lecture
+// n'etait plus fluide. Plus de place, et un noyau servi dans les 5 dernieres
+// secondes n'est jamais jete (sauf au-dela de kSpecHard).
+const size_t kSpecMax = 256;       // variants kept per process
+const size_t kSpecHard = 1024;     // au-dela, meme un noyau en service peut partir
+const double kSpecHot = 5.0;       // secondes : un noyau servi recemment est garde
 const int kSpecMaxInFlight = 4;    // compiles running at once
 
 // Key + macros for the settings in this parameter block. A float is fixed only
@@ -272,12 +281,17 @@ std::string specKey(id<MTLDevice> dev, const PluginDef* def, const void* params,
 void specEvict()   // gSpecMutex held
 {
     // Les variantes "au rendu" (|SKRT, |FRT) sont gardees en dernier : ce sont
-    // elles qui evitent toute attente quand on touche a la section Skin.
+    // elles qui evitent toute attente quand on touche a la section Skin. Et un
+    // noyau servi depuis moins de kSpecHot secondes n'est jamais jete tant que
+    // le cache reste sous kSpecHard : c'est celui de l'image qu'on lit.
+    const double tNow = nowSeconds();
     while (gSpec.size() > kSpecMax) {
         auto victim = gSpec.end();
-        for (int pass = 0; pass < 2 && victim == gSpec.end(); ++pass)
+        const int npass = gSpec.size() > kSpecHard ? 3 : 2;
+        for (int pass = 0; pass < npass && victim == gSpec.end(); ++pass)
             for (auto it = gSpec.begin(); it != gSpec.end(); ++it) {
                 if (it->second.compiling) continue;
+                if (pass < 2 && tNow - it->second.lastT < kSpecHot) continue;
                 if (pass == 0 && (it->first.find("|SKRT") != std::string::npos || it->first.find("|FRT") != std::string::npos ||
                                   it->first.find("|GEN") != std::string::npos)) continue;
                 if (victim == gSpec.end() || it->second.lastUse < victim->second.lastUse) victim = it;
@@ -302,6 +316,7 @@ id<MTLComputePipelineState> specializedPipeline(id<MTLDevice> dev, const PluginD
         auto it = gSpec.find(key);
         if (it != gSpec.end()) {
             it->second.lastUse = ++gSpecClock;
+            it->second.lastT = nowSeconds();
             return it->second.pso;      // nil while compiling or if it failed
         }
         if (!startIfMissing) return nil;                      // simple consultation
@@ -309,6 +324,7 @@ id<MTLComputePipelineState> specializedPipeline(id<MTLDevice> dev, const PluginD
         SpecEntry& e = gSpec[key];
         e.compiling = true;
         e.lastUse = ++gSpecClock;
+        e.lastT = nowSeconds();
         ++gSpecInFlight;
         specEvict();
     }
@@ -1258,8 +1274,8 @@ bool metalRender(const MetalJob& j, std::string& error)
                 // (la plus rapide des trois) - quatre a la fois
                 for (int t = 3; t >= 1; --t) {
                     const int lim = kSpecMaxInFlight;
-                    specializedPipeline(dev, j.def, j.params, 3, 0, -1, 0, 0, t, true, lim);   // releve de la dominante
-                    specializedPipeline(dev, j.def, j.params, 4, 0, -1, 0, 0, t, true, lim);
+                    specializedPipeline(dev, j.def, j.params, 3, 0, -1, 0, 0, 3, true, lim);   // releve de la dominante (|GEN)
+                    specializedPipeline(dev, j.def, j.params, 4, 0, -1, 0, 0, 3, true, lim);
                     specializedPipeline(dev, j.def, j.params, 5, 1, -1, 0, 0, t, true, lim);   // cle floutee
                     specializedPipeline(dev, j.def, j.params, 0, 0, -1, 0, 0, t, true, lim);
                     specializedPipeline(dev, j.def, j.params, -1, 3, -1, 0, 0, t, true, lim);
@@ -1296,8 +1312,11 @@ bool metalRender(const MetalJob& j, std::string& error)
                 preT[t][2] = sp >= 3 ? specializedPipeline(dev, j.def, j.params, 2, 2, -1, 0, 0, t, start, lim) : nil;   // lit les plans 0..1
                 // V2.0.1 : la cle suit la balance - releve de la dominante (3 : blocs,
                 // 4 : reduction), lu par les pre-calculs 0 et 2
-                preT[t][3] = specializedPipeline(dev, j.def, j.params, 3, 0, -1, 0, 0, t, start, lim);
-                preT[t][4] = specializedPipeline(dev, j.def, j.params, 4, 0, -1, 0, 0, t, start, lim);
+                // le releve est leger (quelques milliers de fils) : sa version "tout au
+                // rendu" (|GEN), compilee une fois par session et partagee par toutes
+                // les instances, suffit - deux compilations de moins a chaque reglage
+                preT[t][3] = specializedPipeline(dev, j.def, j.params, 3, 0, -1, 0, 0, 3, true, kSpecMaxInFlight);
+                preT[t][4] = specializedPipeline(dev, j.def, j.params, 4, 0, -1, 0, 0, 3, true, kSpecMaxInFlight);
                 // V2.0.1 : la cle floutee (Softness + Edge Refine) une fois, dans le
                 // plan 1 apres Light - le noyau principal n'a plus qu'a la lire
                 preT[t][5] = specializedPipeline(dev, j.def, j.params, 5, 1, -1, 0, 0, t, start, lim);
