@@ -99,8 +99,9 @@ not affiliated with him.
       scan. No code, LUT or data file of any other product is included.
 
   Subtractive saturation
-      Model by Nikita Petrovich, MIT licence. Used by the Chroma control, by
-      Mid Purity and by Skin Saturation. It anchors on the strongest channel
+      Model by Nikita Petrovich, MIT licence. Used by Sat HSV (Color), Highlight
+      Sat HSV and Skin Sat HSV - an HSV saturation: V and hue held, S scaled -
+      and, in log, by Mid Purity. It anchors on the strongest channel
       rather than on luminance, so raising saturation lowers the weaker
       channels instead of pushing the strongest one towards clipping — which
       is what a dye layer does, and why a colour that saturates also darkens.
