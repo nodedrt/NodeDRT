@@ -5907,13 +5907,17 @@ __DEVICE__ float3 dctl_transform(__PARAMSREF__ DctlParams& P_, int p_Width, int 
 #elif defined(NODEONE_SKIN_PREPASS)
     
     
+    
+    
+    
+    const int skq_row = p_TexR.flipY ? (p_Height - 1 - p_Y) : p_Y;
     if (NODEONE_SKIN_PREPASS == 3) {
       
       
       const int gw = p_Width < 2 * SKN_CB_X ? p_Width : 2 * SKN_CB_X;
       const int gh = p_Height < SKN_CB_Y ? p_Height : SKN_CB_Y;
-      if (p_X < gw && p_Y < gh)
-        for (int e = p_Y * gw + p_X; e < 2 * SKN_CB_X * SKN_CB_Y; e += gw * gh) {
+      if (p_X < gw && skq_row < gh)
+        for (int e = skq_row * gw + p_X; e < 2 * SKN_CB_X * SKN_CB_Y; e += gw * gh) {
           const int blk = e / 2;
           nodeone_surv_put(p_TexR, e, skn_cast_block(p_TexR, p_TexG, p_TexB, p_Width, p_Height, in_oetf, skn_tdw,
                                                      blk % SKN_CB_X, blk / SKN_CB_X, e % 2));
@@ -5921,7 +5925,7 @@ __DEVICE__ float3 dctl_transform(__PARAMSREF__ DctlParams& P_, int p_Width, int 
       return make_float3(0.0f, 0.0f, 0.0f);
     }
     if (NODEONE_SKIN_PREPASS == 4) {
-      if (p_X == 0 && p_Y == 0) nodeone_surv_put(p_TexR, 2 * SKN_CB_X * SKN_CB_Y, skn_cast_from_surv(p_TexR));
+      if (p_X == 0 && skq_row == 0) nodeone_surv_put(p_TexR, 2 * SKN_CB_X * SKN_CB_Y, skn_cast_from_surv(p_TexR));
       return make_float3(0.0f, 0.0f, 0.0f);
     }
     if (NODEONE_SKIN_PREPASS == 0 || NODEONE_SKIN_PREPASS == 2)

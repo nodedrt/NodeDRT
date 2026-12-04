@@ -5734,13 +5734,17 @@ __DEVICE__ float3 dctl_transform(__PARAMSREF__ DctlParams& P_, int p_Width, int 
 #elif defined(NODEONE_SKIN_PREPASS)
     
     
+    
+    
+    
+    const int skq_row = p_TexR.flipY ? (p_Height - 1 - p_Y) : p_Y;
     if (NODEONE_SKIN_PREPASS == 3) {
       
       
       const int gw = p_Width < 2 * SKN_CB_X ? p_Width : 2 * SKN_CB_X;
       const int gh = p_Height < SKN_CB_Y ? p_Height : SKN_CB_Y;
-      if (p_X < gw && p_Y < gh)
-        for (int e = p_Y * gw + p_X; e < 2 * SKN_CB_X * SKN_CB_Y; e += gw * gh) {
+      if (p_X < gw && skq_row < gh)
+        for (int e = skq_row * gw + p_X; e < 2 * SKN_CB_X * SKN_CB_Y; e += gw * gh) {
           const int blk = e / 2;
           nodeone_surv_put(p_TexR, e, skn_cast_block(p_TexR, p_TexG, p_TexB, p_Width, p_Height, in_oetf, skn_tdw,
                                                      blk % SKN_CB_X, blk / SKN_CB_X, e % 2));
@@ -5748,7 +5752,7 @@ __DEVICE__ float3 dctl_transform(__PARAMSREF__ DctlParams& P_, int p_Width, int 
       return make_float3(0.0f, 0.0f, 0.0f);
     }
     if (NODEONE_SKIN_PREPASS == 4) {
-      if (p_X == 0 && p_Y == 0) nodeone_surv_put(p_TexR, 2 * SKN_CB_X * SKN_CB_Y, skn_cast_from_surv(p_TexR));
+      if (p_X == 0 && skq_row == 0) nodeone_surv_put(p_TexR, 2 * SKN_CB_X * SKN_CB_Y, skn_cast_from_surv(p_TexR));
       return make_float3(0.0f, 0.0f, 0.0f);
     }
     if (NODEONE_SKIN_PREPASS == 0 || NODEONE_SKIN_PREPASS == 2)
@@ -7048,7 +7052,7 @@ static void cpu_render(const void* pv, const float* src, ptrdiff_t srcRowFloats,
 }
 } // namespace nodeone_drt
 
-#line 7052 "gen/drt.cpp"
+#line 7056 "gen/drt.cpp"
 namespace nodeone_drt {
 static const char* const kMetalSource =
 R"NODEONE(// =============================================================================
@@ -12966,13 +12970,17 @@ R"NODEONE(pass < off_nT)) look_exp = 1.0f;
 #elif defined(NODEONE_SKIN_PREPASS)
     
     
+    
+    
+    
+    const int skq_row = p_TexR.flipY ? (p_Height - 1 - p_Y) : p_Y;
     if (NODEONE_SKIN_PREPASS == 3) {
       
       
       const int gw = p_Width < 2 * SKN_CB_X ? p_Width : 2 * SKN_CB_X;
       const int gh = p_Height < SKN_CB_Y ? p_Height : SKN_CB_Y;
-      if (p_X < gw && p_Y < gh)
-        for (int e = p_Y * gw + p_X; e < 2 * SKN_CB_X * SKN_CB_Y; e += gw * gh) {
+      if (p_X < gw && skq_row < gh)
+        for (int e = skq_row * gw + p_X; e < 2 * SKN_CB_X * SKN_CB_Y; e += gw * gh) {
           const int blk = e / 2;
           nodeone_surv_put(p_TexR, e, skn_cast_block(p_TexR, p_TexG, p_TexB, p_Width, p_Height, in_oetf, skn_tdw,
                                                      blk % SKN_CB_X, blk / SKN_CB_X, e % 2));
@@ -12980,7 +12988,7 @@ R"NODEONE(pass < off_nT)) look_exp = 1.0f;
       return make_float3(0.0f, 0.0f, 0.0f);
     }
     if (NODEONE_SKIN_PREPASS == 4) {
-      if (p_X == 0 && p_Y == 0) nodeone_surv_put(p_TexR, 2 * SKN_CB_X * SKN_CB_Y, skn_cast_from_surv(p_TexR));
+      if (p_X == 0 && skq_row == 0) nodeone_surv_put(p_TexR, 2 * SKN_CB_X * SKN_CB_Y, skn_cast_from_surv(p_TexR));
       return make_float3(0.0f, 0.0f, 0.0f);
     }
     if (NODEONE_SKIN_PREPASS == 0 || NODEONE_SKIN_PREPASS == 2)
@@ -13173,10 +13181,10 @@ R"NODEONE(pass < off_nT)) look_exp = 1.0f;
       const float on = off_norm(rgb);
       if (on > 1.0e-7f) {
         float3 g = make_float3(1.0f, 1.0f, 1.0f);             
-        if (cwp > 0 && !cw_bypass) {
+        if (cwp > 0 && !cw_bypa)NODEONE"
+R"NODEONE(ss) {
           dctl_float3x3 mw = matrix_p3_to_p3_d60;
-          if (cwp == 2) mw = matrix_p3)NODEONE"
-R"NODEONE(_to_p3_d55;
+          if (cwp == 2) mw = matrix_p3_to_p3_d55;
           if (cwp == 3) mw = matrix_p3_to_p3_d50;
           const float3 wp = vdot(mw, make_float3(1.0f, 1.0f, 1.0f));
           const float cf = spowf(off_disp(on), 1.0f - cwp_rng);
@@ -13715,10 +13723,10 @@ R"NODEONE(_to_p3_d55;
   
   
   if (o_hs != 0.0f && !trim_hl_bypass) {
-    const float hs_lv = spowf(_fmaxf(tsn*ts_m2_e, 0.0f), 1.0f/2.4f);
+    const float hs_lv = spowf(_fmaxf(tsn*ts_m2_e, 0.0f), 1.)NODEONE"
+R"NODEONE(0f/2.4f);
     const float hs_w = smootherstep(0.40f, 0.92f, hs_lv);
-    const float hs_k = o_h)NODEONE"
-R"NODEONE(s > 0.0f ? 1.0f + 1.2f*o_hs*hs_w
+    const float hs_k = o_hs > 0.0f ? 1.0f + 1.2f*o_hs*hs_w
                                       : 1.0f + 0.85f*o_hs*hs_w;
     rgb = chroma_sub(rgb, hs_k);
   }
@@ -14131,13 +14139,13 @@ R"NODEONE(s > 0.0f ? 1.0f + 1.2f*o_hs*hs_w
   
   
   
-  
+)NODEONE"
+R"NODEONE(  
   
   
   
   if (skn_need && skin_zones == 1 && skin_check != 1) {
-    float3 mte = spowf3(sk)NODEONE"
-R"NODEONE(n_matte_ramp(skn_m), 2.4f);   
+    float3 mte = spowf3(skn_matte_ramp(skn_m), 2.4f);   
     if ((eotf > 0) && (eotf < 4)) mte = spowf3(mte, 1.0f/eotf_p);
     else if (eotf == 4) mte = eotf_pq(mte*0.02f, 1);   
     else if (eotf == 5) mte = eotf_hlg(mte, 1);
