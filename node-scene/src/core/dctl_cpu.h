@@ -120,6 +120,7 @@ struct Tex {
     int flipY;           // 1: buffer row 0 is the bottom of the frame (OFX)
     const float* film;   // film print tables (NodeFilm), or null
     int filmN;           // grid size of one table (0: none)
+    const float* skg = nullptr;  // NODE DRT V2.0.1 : gains de dominante de la cle peau, releves une fois par image
 };
 // FILM PRINT TABLES - same lookup as the Metal prelude (nodeone_film).
 #define NODEONE_FILM 1

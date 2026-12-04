@@ -221,6 +221,8 @@ std::string specKey(id<MTLDevice> dev, const PluginDef* def, const void* params,
     if (skinPrepass >= 0) {
         key += "|SKINPRE=" + std::to_string(skinPrepass);
         if (macros) macros[@"NODEONE_SKIN_PREPASS"] = [NSString stringWithFormat:@"%d", skinPrepass];
+        // releve de la dominante (3, 4) : il n'ecrit que son petit tampon
+        if (macros && skinPrepass >= 3) macros[@"NODEONE_OFF_NOWRITE"] = @"1";
     }
     {   // film print tables: their presence is fixed for the session
         int fn = 0; unsigned long fb = 0;
@@ -450,6 +452,8 @@ struct MetalScratch {
     // skin mask pre-pass: one W x H x 4 plane per look pass
     id<MTLBuffer> skin = nil;
     NSUInteger skinBytes = 0;
+    // V2.0.1 : releve de la dominante de la cle peau (64 x 36 blocs x 2 + les gains)
+    id<MTLBuffer> surv = nil;
     // reglages stables de CETTE instance (voir kSettle) : leur empreinte,
     // depuis quand, et un compteur qui annule une compilation differee
     uint64_t stHash = 0;
@@ -484,7 +488,7 @@ static void scratchBegin(MetalScratch* s, id<MTLDevice> dev, id<MTLCommandQueue>
         for (int i = 0; i < 6; ++i) { s->tex[i] = nil; s->texBytes[i] = 0; }
         for (int i = 0; i < 3; ++i) { s->tbl[i] = nil; s->tblData[i].clear(); }
         for (int i = 0; i < 5; ++i) { s->dens[i] = nil; s->densBytes[i] = 0; }
-        s->skin = nil; s->skinBytes = 0;
+        s->skin = nil; s->skinBytes = 0; s->surv = nil;
         s->offState = nil; s->offBytes = 0;
         s->dev = dev;
     }
@@ -547,7 +551,8 @@ id<MTLBuffer> filmBuffer(id<MTLDevice> dev, int& n)
 // Encodes one stage: input buffer -> output buffer, through that stage's kernel.
 void encodeStage(id<MTLCommandBuffer> cb, id<MTLComputePipelineState> pso, const void* params, size_t paramsSize,
                  id<MTLBuffer> in, int inRowFloats, id<MTLBuffer> out, int outRowFloats, int W, int H, int flipY,
-                 id<MTLBuffer> aux = nil, NSUInteger outOffset = 0, id<MTLBuffer> ost = nil)
+                 id<MTLBuffer> aux = nil, NSUInteger outOffset = 0, id<MTLBuffer> ost = nil,
+                 int gridW = 0, int gridH = 0)
 {
     int filmN = 0;
     id<MTLBuffer> film = filmBuffer(pso.device, filmN);
@@ -564,8 +569,11 @@ void encodeStage(id<MTLCommandBuffer> cb, id<MTLComputePipelineState> pso, const
     const NSUInteger tw = pso.threadExecutionWidth;
     const NSUInteger th = MAX((NSUInteger)1, pso.maxTotalThreadsPerThreadgroup / tw);
     const MTLSize tg = MTLSizeMake(tw, MIN(th, (NSUInteger)8), 1);
-    const MTLSize grid = MTLSizeMake(((NSUInteger)W + tg.width - 1) / tg.width,
-                                     ((NSUInteger)H + tg.height - 1) / tg.height, 1);
+    // gridW / gridH : ne lancer que ce coin de l'image (releve de la dominante)
+    const NSUInteger gw = (NSUInteger)(gridW > 0 && gridW < W ? gridW : W);
+    const NSUInteger gh = (NSUInteger)(gridH > 0 && gridH < H ? gridH : H);
+    const MTLSize grid = MTLSizeMake((gw + tg.width - 1) / tg.width,
+                                     (gh + tg.height - 1) / tg.height, 1);
     [enc dispatchThreadgroups:grid threadsPerThreadgroup:tg];
     [enc endEncoding];
 }
@@ -1248,6 +1256,8 @@ bool metalRender(const MetalJob& j, std::string& error)
                 // (la plus rapide des trois) - quatre a la fois
                 for (int t = 3; t >= 1; --t) {
                     const int lim = kSpecMaxInFlight;
+                    specializedPipeline(dev, j.def, j.params, 3, 0, -1, 0, 0, t, true, lim);   // releve de la dominante
+                    specializedPipeline(dev, j.def, j.params, 4, 0, -1, 0, 0, t, true, lim);
                     specializedPipeline(dev, j.def, j.params, 0, 0, -1, 0, 0, t, true, lim);
                     specializedPipeline(dev, j.def, j.params, -1, 3, -1, 0, 0, t, true, lim);
                     specializedPipeline(dev, j.def, j.params, 1, 0, -1, 0, 0, t, true, lim);
@@ -1257,13 +1267,13 @@ bool metalRender(const MetalJob& j, std::string& error)
             }
         }
         if (const int sp = j.scratch ? skinPasses(j.def, j.params) : 0) {
-            id<MTLComputePipelineState> pre[3] = {nil, nil, nil};
+            id<MTLComputePipelineState> pre[5] = {nil, nil, nil, nil, nil};   // 3, 4 : releve de la dominante
             id<MTLComputePipelineState> mainF = nil;
             bool preOk = false;
             // "reglages au rendu" demandee D'ABORD (elle garde sa place dans la
             // file de compilation et dans le cache), puis la variante
             // specialisee, prise des qu'elle est prete.
-            id<MTLComputePipelineState> preT[4][3] = {{nil, nil, nil}, {nil, nil, nil}, {nil, nil, nil}, {nil, nil, nil}};
+            id<MTLComputePipelineState> preT[4][5] = {};
             id<MTLComputePipelineState> mainT[4] = {nil, nil, nil, nil};
             bool okT[4] = {false, false, false, false};
             // dans l'ordre : peau au rendu (1), tous les sliders au rendu (2),
@@ -1281,17 +1291,22 @@ bool metalRender(const MetalJob& j, std::string& error)
                 preT[t][0] = specializedPipeline(dev, j.def, j.params, 0, 0, -1, 0, 0, t, start, lim);
                 preT[t][1] = sp >= 2 ? specializedPipeline(dev, j.def, j.params, 1, 0, -1, 0, 0, t, start, lim) : nil;
                 preT[t][2] = sp >= 3 ? specializedPipeline(dev, j.def, j.params, 2, 2, -1, 0, 0, t, start, lim) : nil;   // lit les plans 0..1
+                // V2.0.1 : la cle suit la balance - releve de la dominante (3 : blocs,
+                // 4 : reduction), lu par les pre-calculs 0 et 2
+                preT[t][3] = specializedPipeline(dev, j.def, j.params, 3, 0, -1, 0, 0, t, start, lim);
+                preT[t][4] = specializedPipeline(dev, j.def, j.params, 4, 0, -1, 0, 0, t, start, lim);
                 // un seul noyau principal pour 1 ou 3 plans : il ne lit les plans
                 // 1 et 2 que quand Light sert, et Light les fait alors ecrire
                 mainT[t] = specializedPipeline(dev, j.def, j.params, -1, 3, -1, 0, 0, t, start, lim);
                 okT[t] = mainT[t] != nil;
                 for (int p = 0; p < sp; ++p) okT[t] = okT[t] && preT[t][p];
+                okT[t] = okT[t] && preT[t][3] && preT[t][4];
             }
             const int use = okT[0] ? 0 : (okT[1] ? 1 : (okT[2] ? 2 : (okT[3] ? 3 : -1)));
             static const bool skinTrace = std::getenv("NODEONE_SKIN_TRACE") != nullptr;   // banc d'essai
             if (skinTrace) fputc(use == 0 ? 'F' : (use == 1 ? 'R' : (use == 2 ? 'A' : (use == 3 ? 'E' : 'G'))), stderr);
             if (use >= 0) {
-                for (int p = 0; p < 3; ++p) pre[p] = preT[use][p];
+                for (int p = 0; p < 5; ++p) pre[p] = preT[use][p];
                 mainF = mainT[use];
                 preOk = true;
             }
@@ -1301,12 +1316,22 @@ bool metalRender(const MetalJob& j, std::string& error)
                     j.scratch->skin = [dev newBufferWithLength:plane * sp options:MTLResourceStorageModePrivate];
                     j.scratch->skinBytes = j.scratch->skin ? plane * sp : 0;
                 }
-                if (j.scratch->skin) {
-                    // dans l'ordre : le plan 2 lit le plan 1 ecrit juste avant (meme
-                    // tampon, regions disjointes ; les encodeurs s'enchainent)
+                if (!j.scratch->surv)
+                    j.scratch->surv = [dev newBufferWithLength:(64 * 36 * 2 + 1) * 4 * sizeof(float)
+                                                       options:MTLResourceStorageModePrivate];
+                if (j.scratch->skin && j.scratch->surv) {
+                    // dans l'ordre (les encodeurs s'enchainent) : le releve de la
+                    // dominante (blocs, puis un fil qui les reduit en gains), puis les
+                    // plans ; le plan 2 lit le plan 1 ecrit juste avant (meme tampon,
+                    // regions disjointes). Le releve n'ecrit que son tampon (surv).
+                    encodeStage(cb, pre[3], j.params, j.def->paramsSize, input, inRow, j.scratch->skin,
+                                j.width * 4, j.width, j.height, j.flipY, nil, 0, j.scratch->surv, 2 * 64, 36);
+                    encodeStage(cb, pre[4], j.params, j.def->paramsSize, input, inRow, j.scratch->skin,
+                                j.width * 4, j.width, j.height, j.flipY, nil, 0, j.scratch->surv, 1, 1);
                     for (int p = 0; p < sp; ++p)
                         encodeStage(cb, pre[p], j.params, j.def->paramsSize, input, inRow, j.scratch->skin,
-                                    j.width * 4, j.width, j.height, j.flipY, p >= 2 ? j.scratch->skin : nil, plane * p);
+                                    j.width * 4, j.width, j.height, j.flipY, p >= 2 ? j.scratch->skin : nil, plane * p,
+                                    p != 1 ? j.scratch->surv : nil);
                     skinAux = j.scratch->skin;
                     pso = mainF;
                 }

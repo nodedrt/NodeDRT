@@ -343,9 +343,14 @@ def emit_cpu(ns, dctl_name, pblock, body, texture):
     if texture:
         setup = ('    int filmN = 0;\n'
                  '    const float* film = ::nodeone::filmTablesCPU(filmN);\n'
-                 '    const ::dctl::Tex tr = {src, srcRowFloats, W, H, 0, flipY, film, filmN};\n'
-                 '    const ::dctl::Tex tg = {src, srcRowFloats, W, H, 1, flipY, film, filmN};\n'
-                 '    const ::dctl::Tex tb = {src, srcRowFloats, W, H, 2, flipY, film, filmN};\n')
+                 '    ::dctl::Tex tr = {src, srcRowFloats, W, H, 0, flipY, film, filmN};\n'
+                 '    ::dctl::Tex tg = {src, srcRowFloats, W, H, 1, flipY, film, filmN};\n'
+                 '    ::dctl::Tex tb = {src, srcRowFloats, W, H, 2, flipY, film, filmN};\n'
+                 '    // releve par image (la dominante de la cle peau) : p_X = -1\n'
+                 '    float skg[3];\n'
+                 '    { const float3 g_ = dctl_transform(P, W, H, -1, -1, tr, tg, tb);\n'
+                 '      skg[0] = g_.x; skg[1] = g_.y; skg[2] = g_.z; }\n'
+                 '    tr.skg = skg; tg.skg = skg; tb.skg = skg;\n')
         call = 'dctl_transform(P, W, H, x, y, tr, tg, tb)'
     else:
         setup = ''

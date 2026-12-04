@@ -114,6 +114,18 @@ inline float3 nodeone_skin_feat(DctlTex t, int x, int y, int pass) {
     return float3(p[0], p[1], p[2]);
 }
 
+// NODE DRT V2.0.1 - releve de la dominante (cle peau) : un petit tampon lie a
+// la place de ost pour les pre-calculs de peau (3 et 4 l'ecrivent, 0 et 2 le
+// lisent), une entree float4 par index.
+inline void nodeone_surv_put(DctlTex t, int i, float3 v) {
+    device float* p = t.ost + i * 4;
+    p[0] = v.x; p[1] = v.y; p[2] = v.z; p[3] = 0.0f;
+}
+inline float3 nodeone_surv_get(DctlTex t, int i) {
+    const device float* p = t.ost + i * 4;
+    return float3(p[0], p[1], p[2]);
+}
+
 // NODE DRT v3 - DRT Off en etages : chaque passe est un noyau a part, et ce
 // qu'une passe laisse a la suivante (la cible, la scene corrigee) passe par ce
 // tampon, une tranche W x H x 4 par emplacement. Valeurs float exactes : le
