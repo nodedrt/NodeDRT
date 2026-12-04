@@ -221,8 +221,9 @@ std::string specKey(id<MTLDevice> dev, const PluginDef* def, const void* params,
     if (skinPrepass >= 0) {
         key += "|SKINPRE=" + std::to_string(skinPrepass);
         if (macros) macros[@"NODEONE_SKIN_PREPASS"] = [NSString stringWithFormat:@"%d", skinPrepass];
-        // releve de la dominante (3, 4) : il n'ecrit que son petit tampon
-        if (macros && skinPrepass >= 3) macros[@"NODEONE_OFF_NOWRITE"] = @"1";
+        // releve de la dominante (3, 4) : il n'ecrit que son petit tampon (l'etage
+        // 5, la cle floutee, ecrit son plan comme les autres)
+        if (macros && (skinPrepass == 3 || skinPrepass == 4)) macros[@"NODEONE_OFF_NOWRITE"] = @"1";
     }
     {   // film print tables: their presence is fixed for the session
         int fn = 0; unsigned long fb = 0;
@@ -1258,6 +1259,7 @@ bool metalRender(const MetalJob& j, std::string& error)
                     const int lim = kSpecMaxInFlight;
                     specializedPipeline(dev, j.def, j.params, 3, 0, -1, 0, 0, t, true, lim);   // releve de la dominante
                     specializedPipeline(dev, j.def, j.params, 4, 0, -1, 0, 0, t, true, lim);
+                    specializedPipeline(dev, j.def, j.params, 5, 1, -1, 0, 0, t, true, lim);   // cle floutee
                     specializedPipeline(dev, j.def, j.params, 0, 0, -1, 0, 0, t, true, lim);
                     specializedPipeline(dev, j.def, j.params, -1, 3, -1, 0, 0, t, true, lim);
                     specializedPipeline(dev, j.def, j.params, 1, 0, -1, 0, 0, t, true, lim);
@@ -1267,13 +1269,13 @@ bool metalRender(const MetalJob& j, std::string& error)
             }
         }
         if (const int sp = j.scratch ? skinPasses(j.def, j.params) : 0) {
-            id<MTLComputePipelineState> pre[5] = {nil, nil, nil, nil, nil};   // 3, 4 : releve de la dominante
+            id<MTLComputePipelineState> pre[6] = {nil, nil, nil, nil, nil, nil};   // 3, 4 : releve de la dominante ; 5 : cle floutee
             id<MTLComputePipelineState> mainF = nil;
             bool preOk = false;
             // "reglages au rendu" demandee D'ABORD (elle garde sa place dans la
             // file de compilation et dans le cache), puis la variante
             // specialisee, prise des qu'elle est prete.
-            id<MTLComputePipelineState> preT[4][5] = {};
+            id<MTLComputePipelineState> preT[4][6] = {};
             id<MTLComputePipelineState> mainT[4] = {nil, nil, nil, nil};
             bool okT[4] = {false, false, false, false};
             // dans l'ordre : peau au rendu (1), tous les sliders au rendu (2),
@@ -1295,26 +1297,31 @@ bool metalRender(const MetalJob& j, std::string& error)
                 // 4 : reduction), lu par les pre-calculs 0 et 2
                 preT[t][3] = specializedPipeline(dev, j.def, j.params, 3, 0, -1, 0, 0, t, start, lim);
                 preT[t][4] = specializedPipeline(dev, j.def, j.params, 4, 0, -1, 0, 0, t, start, lim);
+                // V2.0.1 : la cle floutee (Softness + Edge Refine) une fois, dans le
+                // plan 1 apres Light - le noyau principal n'a plus qu'a la lire
+                preT[t][5] = specializedPipeline(dev, j.def, j.params, 5, 1, -1, 0, 0, t, start, lim);
                 // un seul noyau principal pour 1 ou 3 plans : il ne lit les plans
                 // 1 et 2 que quand Light sert, et Light les fait alors ecrire
                 mainT[t] = specializedPipeline(dev, j.def, j.params, -1, 3, -1, 0, 0, t, start, lim);
                 okT[t] = mainT[t] != nil;
                 for (int p = 0; p < sp; ++p) okT[t] = okT[t] && preT[t][p];
-                okT[t] = okT[t] && preT[t][3] && preT[t][4];
+                okT[t] = okT[t] && preT[t][3] && preT[t][4] && preT[t][5];
             }
             const int use = okT[0] ? 0 : (okT[1] ? 1 : (okT[2] ? 2 : (okT[3] ? 3 : -1)));
             static const bool skinTrace = std::getenv("NODEONE_SKIN_TRACE") != nullptr;   // banc d'essai
             if (skinTrace) fputc(use == 0 ? 'F' : (use == 1 ? 'R' : (use == 2 ? 'A' : (use == 3 ? 'E' : 'G'))), stderr);
             if (use >= 0) {
-                for (int p = 0; p < 5; ++p) pre[p] = preT[use][p];
+                for (int p = 0; p < 6; ++p) pre[p] = preT[use][p];
                 mainF = mainT[use];
                 preOk = true;
             }
             if (preOk) {
                 const NSUInteger plane = (NSUInteger)j.width * j.height * 4 * sizeof(float);
-                if (j.scratch->skinBytes < plane * sp || !j.scratch->skin) {
-                    j.scratch->skin = [dev newBufferWithLength:plane * sp options:MTLResourceStorageModePrivate];
-                    j.scratch->skinBytes = j.scratch->skin ? plane * sp : 0;
+                // au moins 2 plans : le plan 1 recoit la cle floutee (etage 5)
+                const NSUInteger np = (NSUInteger)(sp < 2 ? 2 : sp);
+                if (j.scratch->skinBytes < plane * np || !j.scratch->skin) {
+                    j.scratch->skin = [dev newBufferWithLength:plane * np options:MTLResourceStorageModePrivate];
+                    j.scratch->skinBytes = j.scratch->skin ? plane * np : 0;
                 }
                 if (!j.scratch->surv)
                     j.scratch->surv = [dev newBufferWithLength:(64 * 36 * 2 + 1) * 4 * sizeof(float)
@@ -1332,6 +1339,9 @@ bool metalRender(const MetalJob& j, std::string& error)
                         encodeStage(cb, pre[p], j.params, j.def->paramsSize, input, inRow, j.scratch->skin,
                                     j.width * 4, j.width, j.height, j.flipY, p >= 2 ? j.scratch->skin : nil, plane * p,
                                     p != 1 ? j.scratch->surv : nil);
+                    // la cle floutee, dans le plan 1 (la couleur y a servi a Light)
+                    encodeStage(cb, pre[5], j.params, j.def->paramsSize, input, inRow, j.scratch->skin,
+                                j.width * 4, j.width, j.height, j.flipY, j.scratch->skin, plane * 1);
                     skinAux = j.scratch->skin;
                     pso = mainF;
                 }

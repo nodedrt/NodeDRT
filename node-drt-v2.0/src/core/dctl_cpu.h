@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstddef>
 #include <algorithm>
+#include <vector>
 
 #define __RESOLVE_VER_MAJOR__ 20
 #define __RESOLVE_VER_MINOR__ 0
@@ -121,6 +122,8 @@ struct Tex {
     const float* film;   // film print tables (NodeFilm), or null
     int filmN;           // grid size of one table (0: none)
     const float* skg = nullptr;  // NODE DRT V2.0.1 : gains de dominante de la cle peau, releves une fois par image
+    const float* skk = nullptr;  // V2.0.1 : cle floutee sur sa grille (2 floats / point), lignes skk_g0.. de la bande
+    int skk_g0 = 0, skk_nx = 0;
 };
 // FILM PRINT TABLES - same lookup as the Metal prelude (nodeone_film).
 #define NODEONE_FILM 1

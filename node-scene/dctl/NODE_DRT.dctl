@@ -318,7 +318,9 @@ DEFINE_UI_TOOLTIP(skn_rbal, "Data-driven, not flat: reads each pixel's own R-vs-
 DEFINE_UI_PARAMS(skn_sel, 🧑 Skin_Select, DCTLUI_SLIDER_FLOAT, 0.0, -1.0, 1.0, 0.001)
 DEFINE_UI_TOOLTIP(skn_sel, "Widens or tightens the whole qualifier at once. Push right until the face reads solid gold in Show Mask and the background solid navy. Set this first.")
 DEFINE_UI_PARAMS(skn_soft, 🪶 Skin_Softness, DCTLUI_SLIDER_FLOAT, 0.50, 0.0, 1.0, 0.001)
-DEFINE_UI_TOOLTIP(skn_soft, "Feathers the key in value AND blurs it in space, relative to the frame height (the same softness in HD as in 6K). The spatial blur is the cure for a matte that breaks up on grain or 4:2:0 chroma.")
+DEFINE_UI_TOOLTIP(skn_soft, "Feathers the key in value AND blurs it in space, relative to the frame height (the same softness in HD as in 6K). The spatial blur is a true Gaussian disc, so the transition stays continuous at any setting, and with Edge Refine it stays inside the skin. The cure for a matte that breaks up on grain or 4:2:0 chroma.")
+DEFINE_UI_PARAMS(skn_edge, ✂ Edge_Refine, DCTLUI_SLIDER_FLOAT, 1.0, 0.0, 1.0, 0.001)
+DEFINE_UI_TOOLTIP(skn_edge, "Keeps the softness of the key INSIDE the skin. The blur of Softness used to spread the key over everything around a face - a bright sky, a wall, hair - drawing a coloured outline (a halo) wherever the skin settings act. With Edge Refine the blur only averages neighbours of the same brightness as the pixel (half a stop apart counts half), so the key stops at the real edge of the skin: no outline outside, no hole inside, grain still smoothed. Light (its zones and its weight) follows the same edge. 1 = full, 0 = the blur of NODE_SKIN as before.")
 DEFINE_UI_PARAMS(skn_hue, 🎯 Skin_Hue, DCTLUI_SLIDER_FLOAT, 58.0, 20.0, 100.0, 0.1)
 DEFINE_UI_TOOLTIP(skn_hue, "Centre of the qualifier, in OKLab hue degrees. 58 suits most skin - move it only if the whole face reads off-centre.")
 DEFINE_UI_PARAMS(skn_wide, 📐 Hue_Width, DCTLUI_SLIDER_FLOAT, 0.50, 0.0, 1.0, 0.001)
@@ -2583,6 +2585,8 @@ __DEVICE__ float3 skn_tapc(float3 code, int tf, float3x3 to_dwg) {
 // GPU : 64 x 36 blocs sommes en parallele (pre-calcul 3), reduits dans le
 // meme ordre que le CPU par un seul fil (pre-calcul 4), gains lus ensuite par
 // les pre-calculs 0 et 2 - un petit tampon a part (nodeone_surv_*).
+// Edge Refine : 1 / (2 sigma^2) en stops^-2, sigma = 0.5 stop
+#define SKN_EDGE_K 2.0f
 #define SKN_CB_X 64
 #define SKN_CB_Y 36
 __DEVICE__ int skn_cast_step(int H) {
@@ -2716,7 +2720,7 @@ __DEVICE__ float3 skn_cast_from_surv(__TEXTURE__ tR) {
 #define SKN_LIGHT_AT(gx, gy) nodeone_skin_feat(tR, (gx) / S, (gy) / S, 2)
 #else
 #define SKN_LIGHT_AT(gx, gy) skn_light_at(tR, tG, tB, (gx), (gy), W, H, tf, to_dwg, hue0, tilt, hwP, hwN, \
-                                          cLo, cHi, cwLo, cwHi, lLo, lHi, lwLo, lwHi, dsc, sfw, rec, gc)
+                                          cLo, cHi, cwLo, cwHi, lLo, lHi, lwLo, lwHi, dsc, sfw, rec, gc, edg)
 #endif
 
 // Pas de la grille de Light : 2 px a 1080, 4 en UHD, 1 sous 810 lignes.
@@ -2735,12 +2739,42 @@ __DEVICE__ int skn_lstep(int H) {
 // Un eclairage n'a pas de detail a l'echelle de quelques pixels : Light est
 // calcule sur une grille (skn_lstep) et interpole - plus d'echantillons par
 // point pour bien moins de calcul par image, et un champ parfaitement lisse.
+// EDGE REFINE : poids d'un voisin selon son ecart de lumiere, sans
+// exponentielle ni logarithme (le GPU les calcule en precision complete) :
+// (1 + a d^2)^-2, d en stops - 0.61 a un demi-stop, 0.22 a 1, 0.03 a 2.
+__DEVICE__ float skn_ew(float d, float ek) {
+    const float q = 1.0f + 0.56f * ek * d * d;
+    return 1.0f / (q * q);
+}
+// meme courbe a partir du rapport (Ys - Y0) / (Ys + Y0) = tanh(d ln2 / 2)
+__DEVICE__ float skn_ewr(float u, float ek) {
+    const float q = 1.0f + 4.66f * ek * u * u;
+    return 1.0f / (q * q);
+}
+// rayon du flou de la cle (Softness) et pas de sa grille : quand le flou est
+// large devant la grille de Light, la cle floutee est calculee sur cette
+// grille puis remontee au pixel guidee par la lumiere du pixel (bilateral) -
+// 4 a 16 fois moins de calcul, le bord reste celui de l'image
+__DEVICE__ float skn_kR(float sft, int H) {
+    return (1.20f + _powf(sft, 1.40f) * 24.00f) * (_fmaxf((float)H, 1.0f) * 0.000925926f);
+}
+__DEVICE__ int skn_kstep(float R, int H) {
+    const int S = skn_lstep(H);
+    return (S > 1 && R >= 3.0f * (float)S) ? S : 1;
+}
+__DEVICE__ float skn_kup(float3 k00, float3 k10, float3 k01, float3 k11, float yp, float fx, float fy, float ek) {
+    const float b00 = (1.0f - fx)*(1.0f - fy), b10 = fx*(1.0f - fy), b01 = (1.0f - fx)*fy, b11 = fx*fy;
+    const float w00 = b00*(skn_ew(yp - k00.y, ek) + 1.0e-4f), w10 = b10*(skn_ew(yp - k10.y, ek) + 1.0e-4f);
+    const float w01 = b01*(skn_ew(yp - k01.y, ek) + 1.0e-4f), w11 = b11*(skn_ew(yp - k11.y, ek) + 1.0e-4f);
+    const float sw = w00 + w10 + w01 + w11;
+    return _clampf((w00*k00.x + w10*k10.x + w01*k01.x + w11*k11.x) / _fmaxf(sw, 1.0e-12f), 0.0f, 1.0f);
+}
 __DEVICE__ float3 skn_light_at(__TEXTURE__ tR, __TEXTURE__ tG, __TEXTURE__ tB, int GX, int GY, int W, int H,
                                int tf, float3x3 to_dwg,
                                float hue0, float tilt, float hwP, float hwN,
                                float cLo, float cHi, float cwLo, float cwHi,
                                float lLo, float lHi, float lwLo, float lwHi,
-                               float dsc, float sfw, float rec, float3 gc)
+                               float dsc, float sfw, float rec, float3 gc, float edg)
 {
     const float sc = _fmaxf((float)H, 1.0f) * 0.000925926f;
     const float Rz = 18.0f * sc;
@@ -2759,11 +2793,19 @@ __DEVICE__ float3 skn_light_at(__TEXTURE__ tR, __TEXTURE__ tG, __TEXTURE__ tB, i
     const float h2x = 0.70710678f*(g2x-g1x), h2y = 0.70710678f*(g2y-g1y);
     float3 cs = SKN_TAPC_AT(GX, GY);
     float ws = 1.0f;
+    // EDGE REFINE (V2.0.1) : la moyenne ne prend que les voisins de la meme
+    // lumiere que le point (poids gaussien sur l'ecart en stops), pour que
+    // Light s'arrete au bord reel de la peau au lieu de deborder en aureole
+    const float ly0 = _fmaxf(0.274118483067f*cs.x + 0.873631775379f*cs.y - 0.147750422359f*cs.z, 0.0009765625f);
+    const float ek = edg * SKN_EDGE_K;
     #define SKN_LTAP(FX, FY, WZ) {                                                \
         int _x = GX + skn_iround(FX); int _y = GY + skn_iround(FY);               \
         _x = _x < 0 ? 0 : (_x > W - 1 ? W - 1 : _x);                              \
         _y = _y < 0 ? 0 : (_y > H - 1 ? H - 1 : _y);                              \
-        cs = cs + SKN_TAPC_AT(_x, _y)*(WZ); ws += (WZ); }
+        const float3 _c = SKN_TAPC_AT(_x, _y);                                    \
+        const float _ys = _fmaxf(0.274118483067f*_c.x + 0.873631775379f*_c.y - 0.147750422359f*_c.z, 0.0009765625f); \
+        const float _w = (WZ) * skn_ewr((_ys - ly0) / (_ys + ly0), ek);          \
+        cs = cs + _c*_w; ws += _w; }
     #define SKN_LRING8(RD, X1,Y1,X2,Y2,X3,Y3,X4,Y4) { const float _r = (RD);      \
         const float _wz = _expf(-_r*_r*iRz2);                                     \
         SKN_LTAP( _r*(X1),  _r*(Y1), _wz) SKN_LTAP(-_r*(X1), -_r*(Y1), _wz)       \
@@ -2824,18 +2866,21 @@ __DEVICE__ float3 skn_light_at(__TEXTURE__ tR, __TEXTURE__ tG, __TEXTURE__ tB, i
 // zone, 0.19 stop au p99. Un eclairage n'a pas de detail a l'echelle du grain :
 // Light se lit a l'echelle de la lumiere. Son bord est donc adouci sur ce
 // disque, comme une fenetre floutee.
-__DEVICE__ float3 skn_key(__TEXTURE__ tR, __TEXTURE__ tG, __TEXTURE__ tB, int X, int Y, int W, int H,
-                          int tf, float3x3 to_dwg, float sft,
-                          float hue0, float tilt, float hwP, float hwN,
-                          float cLo, float cHi, float cwLo, float cwHi,
-                          float lLo, float lHi, float lwLo, float lwHi,
-                          float dsc, float sfw, float rec, int need_l, float3 gc)
+// le flou de la cle en un point (Softness + Edge Refine), avant le dither
+__DEVICE__ float skn_kblur(__TEXTURE__ tR, __TEXTURE__ tG, __TEXTURE__ tB, int X, int Y, int W, int H,
+                           int tf, float3x3 to_dwg, float R,
+                           float hue0, float tilt, float hwP, float hwN,
+                           float cLo, float cHi, float cwLo, float cwHi,
+                           float lLo, float lHi, float lwLo, float lwHi,
+                           float dsc, float sfw, float rec, float3 gc, float ek)
 {
     const float sc = _fmaxf((float)H, 1.0f) * 0.000925926f;   // /1080
-    const float R  = (1.20f + _powf(sft, 1.40f) * 24.00f) * sc;
-    const float rot = skn_hash((float)X, (float)Y) * 0.7853981634f;
-    const float ca = _cosf(rot), sa = _sinf(rot);
-    const float cb = _cosf(rot + 0.3926991f), sb = _sinf(rot + 0.3926991f);
+    // V2.0.1 : motif FIXE (plus de rotation au hasard par pixel). Avec 48
+    // echantillons le disque est assez dense pour ne pas faire d'anneaux, et
+    // des pixels voisins lisent alors des voisins voisins : la memoire suit
+    // (sur GPU, 4 a 5 fois moins de trafic qu'avec un motif tourne au hasard).
+    const float ca = 0.95533649f, sa = 0.29552021f;            // 0.3 rad
+    const float cb = 0.76952514f, sb = 0.63861652f;            // 0.3 + pi/8
     const float e1x = ca,  e1y = sa,  e2x = -sa, e2y = ca;
     const float f1x = 0.70710678f*(e1x+e2x), f1y = 0.70710678f*(e1y+e2y);
     const float f2x = 0.70710678f*(e2x-e1x), f2y = 0.70710678f*(e2y-e1y);
@@ -2846,13 +2891,20 @@ __DEVICE__ float3 skn_key(__TEXTURE__ tR, __TEXTURE__ tG, __TEXTURE__ tB, int X,
     float acc_m = 0.0f, sum_w = 0.0f;                          // la cle (NODE_SKIN)
     const float3 tc = SKN_TAP_AT(X, Y);
     acc_m += tc.x; sum_w += 1.0f;
+    // EDGE REFINE (V2.0.1) : le flou de Softness etalait la cle sur tout ce qui
+    // entoure la peau (ciel, mur, cheveux) - un liseré colore partout ou les
+    // reglages peau agissent. Chaque voisin compte selon l'ecart de sa
+    // luminance (.y, log2) a celle du pixel : flou bilateral croise, la cle
+    // s'arrete au bord reel, le grain (meme lumiere) reste lisse.
 
     #define SKN_KTAP(FX, FY, WB) {                                                \
         int _x = X + skn_iround(FX); int _y = Y + skn_iround(FY);                 \
         _x = _x < 0 ? 0 : (_x > W - 1 ? W - 1 : _x);                              \
         _y = _y < 0 ? 0 : (_y > H - 1 ? H - 1 : _y);                              \
         const float3 _t = SKN_TAP_AT(_x, _y);                                     \
-        acc_m += (WB)*_t.x; sum_w += (WB); }
+        const float _dl = _t.y - tc.y;                                            \
+        const float _w = (WB) * skn_ew(_dl, ek);                                  \
+        acc_m += _w*_t.x; sum_w += _w; }
     #define SKN_RING(RD, WB, X1,Y1,X2,Y2,X3,Y3,X4,Y4) { const float _r = (RD);       \
         SKN_KTAP( _r*(X1),  _r*(Y1), WB) SKN_KTAP(-_r*(X1), -_r*(Y1), WB)         \
         SKN_KTAP( _r*(X2),  _r*(Y2), WB) SKN_KTAP(-_r*(X2), -_r*(Y2), WB)         \
@@ -2863,14 +2915,79 @@ __DEVICE__ float3 skn_key(__TEXTURE__ tR, __TEXTURE__ tG, __TEXTURE__ tB, int X,
         // chemin court de NODE_SKIN : un anneau, 9 echantillons en tout
         SKN_RING(1.0f, 0.42f, e1x,e1y, e2x,e2y, f1x,f1y, f2x,f2y)
     } else {
-        SKN_RING(0.38f*R, 0.72664f, e1x,e1y, e2x,e2y, f1x,f1y, f2x,f2y)
-        SKN_RING(0.72f*R, 0.31967f, g1x,g1y, g2x,g2y, h1x,h1y, h2x,h2y)
-        SKN_RING(R,       0.11080f, e1x,e1y, e2x,e2y, f1x,f1y, f2x,f2y)
+        // SOFTNESS (V2.0.1) : un vrai disque gaussien (sigma 0.41 R) echantillonne
+        // a densite d'aire constante - 4 anneaux, 8 + 8 + 16 + 16 echantillons,
+        // poids = gaussienne x aire represente. L'ancien noyau (3 anneaux de 8,
+        // un echantillon tous les ~20 px au bord a Softness 1) laissait des
+        // paliers et du grain dans la cle aux grandes douceurs ; celui-ci donne
+        // une transition continue.
+        SKN_RING(0.25f*R, 0.830f, e1x,e1y, e2x,e2y, f1x,f1y, f2x,f2y)
+        SKN_RING(0.50f*R, 0.945f, g1x,g1y, g2x,g2y, h1x,h1y, h2x,h2y)
+        SKN_RING(0.75f*R, 0.278f, e1x,e1y, e2x,e2y, f1x,f1y, f2x,f2y)
+        SKN_RING(0.75f*R, 0.278f, g1x,g1y, g2x,g2y, h1x,h1y, h2x,h2y)
+        SKN_RING(R,       0.100f, e1x,e1y, e2x,e2y, f1x,f1y, f2x,f2y)
+        SKN_RING(R,       0.100f, g1x,g1y, g2x,g2y, h1x,h1y, h2x,h2y)
     }
     #undef SKN_RING
     #undef SKN_KTAP
 
-    float m = _clampf(acc_m / _fmaxf(sum_w, 1e-6f), 0.0f, 1.0f);
+    return _clampf(acc_m / _fmaxf(sum_w, 1e-6f), 0.0f, 1.0f);
+}
+
+__DEVICE__ float3 skn_key(__TEXTURE__ tR, __TEXTURE__ tG, __TEXTURE__ tB, int X, int Y, int W, int H,
+                          int tf, float3x3 to_dwg, float sft,
+                          float hue0, float tilt, float hwP, float hwN,
+                          float cLo, float cHi, float cwLo, float cwHi,
+                          float lLo, float lHi, float lwLo, float lwHi,
+                          float dsc, float sfw, float rec, int need_l, float3 gc, float edg)
+{
+    const float R  = skn_kR(sft, H);
+    const int   Sk = skn_kstep(R, H);
+    const float ek = edg * SKN_EDGE_K;
+    float m;
+    int kgx0 = 0, kgy0 = 0, kgx1 = 0, kgy1 = 0;
+    float kfx = 0.0f, kfy = 0.0f;
+    if (Sk > 1) {
+        const int lastX = ((W - 1) / Sk) * Sk, lastY = ((H - 1) / Sk) * Sk;
+        kgx0 = (X / Sk) * Sk; kgy0 = (Y / Sk) * Sk;
+        kgx1 = kgx0 + Sk > lastX ? lastX : kgx0 + Sk;
+        kgy1 = kgy0 + Sk > lastY ? lastY : kgy0 + Sk;
+        kfx = kgx1 > kgx0 ? (float)(X - kgx0) / (float)(kgx1 - kgx0) : 0.0f;
+        kfy = kgy1 > kgy0 ? (float)(Y - kgy0) / (float)(kgy1 - kgy0) : 0.0f;
+    }
+#if defined(NODEONE_SKIN_FEAT) && !defined(NODEONE_SKIN_PREPASS)
+    // GPU : la cle floutee est calculee par le pre-calcul (etage 5) et rangee
+    // dans le plan 1 - au pixel, ou sur la grille (.x la cle, .y la lumiere)
+    if (Sk == 1) m = nodeone_skin_feat(tR, X, Y, 1).x;
+    else m = skn_kup(nodeone_skin_feat(tR, kgx0 / Sk, kgy0 / Sk, 1), nodeone_skin_feat(tR, kgx1 / Sk, kgy0 / Sk, 1),
+                     nodeone_skin_feat(tR, kgx0 / Sk, kgy1 / Sk, 1), nodeone_skin_feat(tR, kgx1 / Sk, kgy1 / Sk, 1),
+                     nodeone_skin_feat(tR, X, Y, 0).y, kfx, kfy, ek);
+#else
+    #define SKN_KB(xx, yy) skn_kblur(tR, tG, tB, (xx), (yy), W, H, tf, to_dwg, R, hue0, tilt, hwP, hwN, \
+                                     cLo, cHi, cwLo, cwHi, lLo, lHi, lwLo, lwHi, dsc, sfw, rec, gc, ek)
+#if defined(__METAL_VERSION__)
+    // noyau GPU generique (le temps d'une compilation) : au pixel, sans grille
+    if (true) m = SKN_KB(X, Y);
+#else
+    if (Sk == 1) m = SKN_KB(X, Y);
+#if defined(DEVICE_IS_CPU)
+    // CPU : la grille de la bande, calculee une fois par cpu_render
+    else if (tR.skk) {
+        #define SKN_KG(gx, gy) make_float3(tR.skk[((size_t)((gy) / Sk - tR.skk_g0) * tR.skk_nx + (gx) / Sk) * 2], \
+                                           tR.skk[((size_t)((gy) / Sk - tR.skk_g0) * tR.skk_nx + (gx) / Sk) * 2 + 1], 0.0f)
+        m = skn_kup(SKN_KG(kgx0, kgy0), SKN_KG(kgx1, kgy0), SKN_KG(kgx0, kgy1), SKN_KG(kgx1, kgy1),
+                    SKN_TAP_AT(X, Y).y, kfx, kfy, ek);
+        #undef SKN_KG
+    }
+#endif
+#endif
+    else m = skn_kup(make_float3(SKN_KB(kgx0, kgy0), SKN_TAP_AT(kgx0, kgy0).y, 0.0f),
+                     make_float3(SKN_KB(kgx1, kgy0), SKN_TAP_AT(kgx1, kgy0).y, 0.0f),
+                     make_float3(SKN_KB(kgx0, kgy1), SKN_TAP_AT(kgx0, kgy1).y, 0.0f),
+                     make_float3(SKN_KB(kgx1, kgy1), SKN_TAP_AT(kgx1, kgy1).y, 0.0f),
+                     SKN_TAP_AT(X, Y).y, kfx, kfy, ek);
+    #undef SKN_KB
+#endif
     // [C5] dither anti-banding, nul a 0 et a 1
     {
         const float env = 4.0f * m * (1.0f - m);
@@ -2884,7 +3001,7 @@ __DEVICE__ float3 skn_key(__TEXTURE__ tR, __TEXTURE__ tG, __TEXTURE__ tB, int X,
         // pre-calcul se compilent : Light au pixel, sans grille - 4 fois moins
         // de calcul pour ces quelques images, meme rendu a l'oeil
         const float3 lv = skn_light_at(tR, tG, tB, X, Y, W, H, tf, to_dwg, hue0, tilt, hwP, hwN,
-                                       cLo, cHi, cwLo, cwHi, lLo, lHi, lwLo, lwHi, dsc, sfw, rec, gc);
+                                       cLo, cHi, cwLo, cwHi, lLo, lHi, lwLo, lwHi, dsc, sfw, rec, gc, edg);
         zx = lv.x;
         wl = _clampf(lv.y, 0.0f, 1.0f);
 #else
@@ -5186,6 +5303,7 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, __TEXTU
   if (skn_need && !skn_have) {
     skn_tdw = mat3_mul(mat3_inv(matrix_davinciwg_to_xyz), mat3_mul(in_to_xyz, wb_m));
     const float skq_sft = _clampf(skn_soft, 0.0f, 1.0f);
+    const float skq_edg = _clampf(skn_edge, 0.0f, 1.0f);
     const float skq_hw  = 0.12f + _clampf(skn_wide, 0.0f, 1.0f) * 0.50f;
     const float skq_bal = _clampf(skn_bal, -1.0f, 1.0f);
     const float skq_hwP = skq_hw * _expf( 0.45f * skq_bal);
@@ -5206,7 +5324,7 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, __TEXTU
     float3 skq_gc = make_float3(1.0f, 1.0f, 1.0f);
 #if defined(DEVICE_IS_CPU)
     // CPU : le releve est fait une fois par image (cpu_render, p_X = -1)
-    if (p_X < 0) return skn_cast_full(p_TexR, p_TexG, p_TexB, p_Width, p_Height, in_oetf, skn_tdw);
+    if (p_X == -1) return skn_cast_full(p_TexR, p_TexG, p_TexB, p_Width, p_Height, in_oetf, skn_tdw);
     if (p_TexR.skg) skq_gc = make_float3(p_TexR.skg[0], p_TexR.skg[1], p_TexR.skg[2]);
     else skq_gc = skn_cast_full(p_TexR, p_TexG, p_TexB, p_Width, p_Height, in_oetf, skn_tdw);
 #elif defined(NODEONE_SKIN_PREPASS)
@@ -5239,6 +5357,25 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, __TEXTU
     // noyau generique (le temps d'une compilation) et DCTL dans Resolve
     skq_gc = skn_cast_sparse(p_TexR, p_TexG, p_TexB, p_Width, p_Height, in_oetf, skn_tdw);
 #endif
+#if defined(DEVICE_IS_CPU)
+    // CPU, une fois par bande (cpu_render) : la grille de la cle floutee -
+    // p_X = -3 sa taille, p_X = -2 le point p_Y (meme calcul que l'etage 5)
+    if (p_X == -3 || p_X == -2) {
+      const float skq_R = skn_kR(skq_sft, p_Height);
+      const int skq_Sk = skn_kstep(skq_R, p_Height);
+      const int skq_nx = (p_Width - 1) / skq_Sk + 1, skq_ny = (p_Height - 1) / skq_Sk + 1;
+      if (p_X == -3) return make_float3((float)skq_Sk, (float)skq_nx, (float)skq_ny);
+      const int skq_gx = (p_Y % skq_nx) * skq_Sk, skq_gy = (p_Y / skq_nx) * skq_Sk;
+      const float skq_kb = skn_kblur(p_TexR, p_TexG, p_TexB, skq_gx, skq_gy, p_Width, p_Height, in_oetf, skn_tdw, skq_R,
+                                     skq_hue, skq_tlt, skq_hwP, skq_hwN, skq_cLo, skq_cHi, skq_cwLo, skq_cwHi,
+                                     skq_lLo, skq_lHi, skq_lwLo, skq_lwHi, skq_dsc, skq_sfw, skq_rec, skq_gc,
+                                     skq_edg * SKN_EDGE_K);
+      const float3 skq_ty = skn_tap(make_float3(_tex2D(p_TexR, skq_gx, skq_gy), _tex2D(p_TexG, skq_gx, skq_gy), _tex2D(p_TexB, skq_gx, skq_gy)),
+                                    in_oetf, skn_tdw, skq_hue, skq_tlt, skq_hwP, skq_hwN, skq_cLo, skq_cHi, skq_cwLo, skq_cwHi,
+                                    skq_lLo, skq_lHi, skq_lwLo, skq_lwHi, skq_dsc, skq_sfw, skq_rec, skq_gc);
+      return make_float3(skq_kb, skq_ty.y, 0.0f);
+    }
+#endif
 #ifdef NODEONE_SKIN_PREPASS
     // Plugin GPU, pre-calcul : ce noyau ne rend que l'apport de SON pixel a la
     // cle (skn_tap). Jamais compile ainsi dans Resolve ni sur CPU.
@@ -5251,7 +5388,24 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, __TEXTU
       if (p_X > (p_Width - 1) / skq_S || p_Y > (p_Height - 1) / skq_S) return make_float3(0.0f, 0.0f, 0.0f);
       return skn_light_at(p_TexR, p_TexG, p_TexB, p_X * skq_S, p_Y * skq_S, p_Width, p_Height, in_oetf, skn_tdw,
                           skq_hue, skq_tlt, skq_hwP, skq_hwN, skq_cLo, skq_cHi, skq_cwLo, skq_cwHi,
-                          skq_lLo, skq_lHi, skq_lwLo, skq_lwHi, skq_dsc, skq_sfw, skq_rec, skq_gc);
+                          skq_lLo, skq_lHi, skq_lwLo, skq_lwHi, skq_dsc, skq_sfw, skq_rec, skq_gc, skq_edg);
+    }
+    if (NODEONE_SKIN_PREPASS == 5) {
+      // etage 5 : la cle floutee (Softness + Edge Refine), lue par le noyau
+      // principal dans le plan 1
+      // au pixel, ou sur la grille (compacte, comme Light) quand le flou est large
+      const float skq_R = skn_kR(skq_sft, p_Height);
+      const int skq_Sk = skn_kstep(skq_R, p_Height);
+      int skq_gx = p_X, skq_gy = p_Y;
+      if (skq_Sk > 1) {
+        if (p_X > (p_Width - 1) / skq_Sk || p_Y > (p_Height - 1) / skq_Sk) return make_float3(0.0f, 0.0f, 0.0f);
+        skq_gx = p_X * skq_Sk; skq_gy = p_Y * skq_Sk;
+      }
+      const float skq_kb = skn_kblur(p_TexR, p_TexG, p_TexB, skq_gx, skq_gy, p_Width, p_Height, in_oetf, skn_tdw, skq_R,
+                                     skq_hue, skq_tlt, skq_hwP, skq_hwN, skq_cLo, skq_cHi, skq_cwLo, skq_cwHi,
+                                     skq_lLo, skq_lHi, skq_lwLo, skq_lwHi, skq_dsc, skq_sfw, skq_rec, skq_gc,
+                                     skq_edg * SKN_EDGE_K);
+      return make_float3(skq_kb, nodeone_skin_feat(p_TexR, skq_gx, skq_gy, 0).y, 0.0f);
     }
     if (NODEONE_SKIN_PREPASS == 1)
       return skn_tapc(make_float3(_tex2D(p_TexR, p_X, p_Y), _tex2D(p_TexG, p_X, p_Y), _tex2D(p_TexB, p_X, p_Y)), in_oetf, skn_tdw);
@@ -5264,7 +5418,7 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, __TEXTU
 #endif
     const float3 skq_k = skn_key(p_TexR, p_TexG, p_TexB, p_X, p_Y, p_Width, p_Height, in_oetf, skn_tdw, skq_sft,
                                  skq_hue, skq_tlt, skq_hwP, skq_hwN, skq_cLo, skq_cHi, skq_cwLo, skq_cwHi,
-                                 skq_lLo, skq_lHi, skq_lwLo, skq_lwHi, skq_dsc, skq_sfw, skq_rec, skn_lig, skq_gc);
+                                 skq_lLo, skq_lHi, skq_lwLo, skq_lwHi, skq_dsc, skq_sfw, skq_rec, skn_lig, skq_gc, skq_edg);
     skn_m = skq_k.x;
     skn_zx = skq_k.y;
     skn_wl = skq_k.z;

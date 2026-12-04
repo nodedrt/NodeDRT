@@ -7,6 +7,11 @@ V2.0.1 (4 December 2026)
     key. The cast of the shot is measured and removed for the key only; the
     picture itself is untouched, and nothing changes when Skin is off.
   - Show Mask and Skin Check: fixed on flipped OFX buffers.
+  - New: Skin > Mask > Edge Refine (default 1). The blur of Softness no longer
+    spreads the key over what surrounds the skin (sky, wall, hair): no more
+    coloured outline around a face. Light follows the same edge. 0 = as before.
+  - Softness: the key is now blurred by a true Gaussian disc (48 samples
+    instead of 24): smooth, grain-free transitions even at Softness 1.
   - Renamed, same controls and same values: Chroma -> Subtractive Sat,
     Highlight Saturation -> Highlight Subtractive Sat, Skin Saturation -> Skin
     Subtractive Sat - the three use the subtractive saturation model of Nikita
