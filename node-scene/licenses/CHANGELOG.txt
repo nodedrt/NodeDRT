@@ -2,22 +2,10 @@ NODE DRT v2 — what changed (installs next to Node DRT 1.x)
 ==========================================================
 
 V2.1 (6 December 2026)
-  - New: Skin > Retouch, three tools that read the skin around each pixel
-    (computed once per frame, GPU and CPU identical):
-      Evenness   - redness, blotches and patchy colour melt into the skin tone
-                   around them. Only the colour moves: pores, texture and light
-                   are untouched; lips, eyes, teeth and make-up
-                   are kept.
-      Shine      - oily, whitish reflections come down towards the skin around
-                   them and take back its colour. Only darkens, never clips; lit
-                   skin that keeps its colour is left alone.
-      Tone Match - the colour of the skin's shadows and highlights is brought
-                   to the colour of the face. Each face is matched to itself.
-    At 0 (default) the picture is exactly as before.
   - New: Skin > Mask > Key Temp / Key Tint: a white balance for the skin KEY
     only (the picture is untouched). Under blue hour, moonlight or coloured
     LED light, push Key Temp warmer while watching Show Mask until the faces
-    are selected again.
+    are selected again. 0 = as before.
   - Stability: no crash when the host quits while optimised kernels are
     still compiling.
 

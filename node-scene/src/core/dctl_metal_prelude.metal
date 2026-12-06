@@ -97,7 +97,6 @@ struct DctlTex {
     const device float* mat;   // V2.1: the Skin Matte input (RGBA), or the source when none
     int matRow, matW, matH;    // its floats per row and size (matRow 0: no matte connected)
     int msrc;                  // V2.1: skin mask source - 0 skin key, 1 whole image, 2 external matte
-    device float* skb;         // V2.1: skin base grids (Evenness / Shine / Tone Match), or a dummy
 };
 inline float _tex2D(DctlTex t, int x, int y) {
     x = x < 0 ? 0 : (x >= t.w ? t.w - 1 : x);
@@ -136,29 +135,6 @@ inline float nodeone_mkey(DctlTex t, int x, int y, float m) {
     const device float* p = t.mat + row * t.matRow + mx * 4;
     const float v = 0.2126f * p[0] + 0.7152f * p[1] + 0.0722f * p[2];
     return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
-}
-
-// NODE DRT V2.1 - LE FOND DE PEAU (Evenness, Shine, Tone Match) : dans le
-// tampon skb, la grille fine, puis la locale, puis la visage, chacune a une
-// place fixe (sa plus grande taille possible : pas 2, 4, 8). Un point = 4 floats.
-#define NODEONE_SKB 1
-inline int nodeone_skb_capf(int W, int H) { return ((W / 2 + 1) * (H / 2 + 1)) * 4; }
-inline int nodeone_skb_capm(int W, int H) { return ((W / 4 + 1) * (H / 4 + 1)) * 4; }
-inline float4 nodeone_skb_m(DctlTex t, int gx, int gy, int nmx) {
-    const device float* p = t.skb + nodeone_skb_capf(t.w, t.h) + (gy * nmx + gx) * 4;
-    return float4(p[0], p[1], p[2], p[3]);
-}
-inline float4 nodeone_skb_s(DctlTex t, int gx, int gy, int nbx) {
-    const device float* p = t.skb + (gy * nbx + gx) * 4;
-    return float4(p[0], p[1], p[2], p[3]);
-}
-inline float4 nodeone_skb_l(DctlTex t, int gx, int gy, int nlx) {
-    const device float* p = t.skb + nodeone_skb_capf(t.w, t.h) + nodeone_skb_capm(t.w, t.h) + (gy * nlx + gx) * 4;
-    return float4(p[0], p[1], p[2], p[3]);
-}
-inline void nodeone_skb_put(DctlTex t, int off, float4 v) {
-    device float* p = t.skb + off;
-    p[0] = v.x; p[1] = v.y; p[2] = v.z; p[3] = v.w;
 }
 
 // NODE DRT V2.0.1 - releve de la dominante (cle peau) : un petit tampon lie a

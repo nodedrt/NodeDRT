@@ -129,35 +129,7 @@ struct Tex {
     ptrdiff_t matRow = 0;
     int matW = 0, matH = 0;
     int msrc = 0;                // V2.1 : source du masque peau - 0 cle, 1 toute l'image, 2 masque externe
-    const float* skbS = nullptr; // V2.1 : fond de peau, petite grille (lignes skbS0.. de la bande)
-    int skbS0 = 0;
-    const float* skbM = nullptr; // V2.1 : fond de peau, grille locale (lignes skbM0..)
-    int skbM0 = 0;
-    const float* skbL = nullptr; // V2.1 : fond de peau, grille visage (lignes skbL0..)
-    int skbL0 = 0;
-    float* skbw = nullptr;       // V2.1 : ou p_X = -4 / -5 rendent un point (cpu_render)
 };
-// V2.1 - LE FOND DE PEAU, meme lecture que le prelude Metal, sur les lignes
-// calculees pour la bande par cpu_render.
-#define NODEONE_SKB 1
-static inline float4 nodeone_skb_s(const Tex& t, int gx, int gy, int nbx) {
-    if (!t.skbS) return float4{0.0f, 0.0f, 0.0f, 0.0f};
-    const float* p = t.skbS + ((ptrdiff_t)(gy - t.skbS0) * nbx + gx) * 4;
-    return float4{p[0], p[1], p[2], p[3]};
-}
-static inline float4 nodeone_skb_m(const Tex& t, int gx, int gy, int nmx) {
-    if (!t.skbM) return float4{0.0f, 0.0f, 0.0f, 0.0f};
-    const float* p = t.skbM + ((ptrdiff_t)(gy - t.skbM0) * nmx + gx) * 4;
-    return float4{p[0], p[1], p[2], p[3]};
-}
-static inline float4 nodeone_skb_l(const Tex& t, int gx, int gy, int nlx) {
-    if (!t.skbL) return float4{0.0f, 0.0f, 0.0f, 0.0f};
-    const float* p = t.skbL + ((ptrdiff_t)(gy - t.skbL0) * nlx + gx) * 4;
-    return float4{p[0], p[1], p[2], p[3]};
-}
-static inline void nodeone_skb_ret(const Tex& t, float4 v) {
-    if (t.skbw) { t.skbw[0] = v.x; t.skbw[1] = v.y; t.skbw[2] = v.z; t.skbw[3] = v.w; }
-}
 // V2.1 - SOURCE DU MASQUE PEAU, meme calcul que le prelude Metal (nodeone_mkey).
 #define NODEONE_MATTE 1
 static inline float nodeone_mkey(const Tex& t, int x, int y, float m) {
