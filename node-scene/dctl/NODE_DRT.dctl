@@ -321,8 +321,6 @@ DEFINE_UI_PARAMS(skn_shine, 💧 Shine, DCTLUI_SLIDER_FLOAT, 0.0, 0.0, 1.0, 0.00
 DEFINE_UI_TOOLTIP(skn_shine, "Tames oily shine: the hot, whitish reflections on forehead, nose and cheeks come down towards the skin around them and take back the colour of the skin. Lit skin that keeps its colour (the bright side of a face) is left alone. It only darkens: it can never clip. 0 = off.")
 DEFINE_UI_PARAMS(skn_tmatch, 🎨 Tone_Match, DCTLUI_SLIDER_FLOAT, 0.0, 0.0, 1.0, 0.001)
 DEFINE_UI_TOOLTIP(skn_tmatch, "Matches the colour of the skin's shadows and highlights to the face: green or grey shadow sides, orange or yellow highlights come back to the colour of the rest of the face. Brightness, contrast and texture are kept, and each face is matched to itself. 0 = off.")
-DEFINE_UI_PARAMS(skn_full, 🖼 Full_Frame, DCTLUI_CHECK_BOX, 0)
-DEFINE_UI_TOOLTIP(skn_full, "The Skin tools act on the WHOLE picture instead of the skin they find (the skin mask is set to 1 everywhere). Use it with Resolve's own Qualifier or Magic Mask in this same node: for shots where no skin key can work (blue hour, coloured light, mixed skin tones), Resolve then keeps the Skin corrections inside your mask. Show Mask shows the full frame.")
 DEFINE_UI_PARAMS(skn_ktemp, 🌡 Key_Temp, DCTLUI_SLIDER_FLOAT, 0.0, -1.0, 1.0, 0.001)
 DEFINE_UI_TOOLTIP(skn_ktemp, "White balance for the skin KEY only - the picture is not touched. Under blue hour, moonlight or a cold LED the skin looks blue and falls out of the key: push Key Temp to the right (warmer) while watching Show Mask until the faces are selected; to the left for skin under warm or orange light. The plugin already removes part of the cast on its own; this goes up to 2 stops further. 0 = off.")
 DEFINE_UI_PARAMS(skn_ktint, 💠 Key_Tint, DCTLUI_SLIDER_FLOAT, 0.0, -1.0, 1.0, 0.001)
@@ -3179,10 +3177,10 @@ __DEVICE__ float4 skn_base_c(__TEXTURE__ t, int glx, int gly, int W, int H, int 
 // d'autre d'un bord de lumiere (aile du nez, paupiere, contour), le pixel
 // prend le fond de SON cote
 __DEVICE__ float4 skn_base_at(__TEXTURE__ t, int X, int Y, int W, int H, int large, float lp, float ek) {
-    // large : 0 la grille locale, 1 la grille visage
+    // large : 0 la grille locale, 1 la grille visage, 2 la grille fine
     const int Bs = skn_bstep(H);
     const int nbx = (W - 1) / Bs + 1, nby = (H - 1) / Bs + 1;
-    const int K  = large ? SKN_BL_K : SKN_BM_K;
+    const int K  = large == 2 ? 1 : (large ? SKN_BL_K : SKN_BM_K);
     const int B  = Bs * K;
     const int nx = (nbx - 1) / K + 1;
     const int ny = (nby - 1) / K + 1;
@@ -3192,10 +3190,10 @@ __DEVICE__ float4 skn_base_at(__TEXTURE__ t, int X, int Y, int W, int H, int lar
     const int gy1 = gy0 + 1 > ny - 1 ? ny - 1 : gy0 + 1;
     const float fx = gx1 > gx0 ? _clampf((float)(X - gx0 * B) / (float)B, 0.0f, 1.0f) : 0.0f;
     const float fy = gy1 > gy0 ? _clampf((float)(Y - gy0 * B) / (float)B, 0.0f, 1.0f) : 0.0f;
-    const float4 v00 = large ? nodeone_skb_l(t, gx0, gy0, nx) : nodeone_skb_m(t, gx0, gy0, nx);
-    const float4 v10 = large ? nodeone_skb_l(t, gx1, gy0, nx) : nodeone_skb_m(t, gx1, gy0, nx);
-    const float4 v01 = large ? nodeone_skb_l(t, gx0, gy1, nx) : nodeone_skb_m(t, gx0, gy1, nx);
-    const float4 v11 = large ? nodeone_skb_l(t, gx1, gy1, nx) : nodeone_skb_m(t, gx1, gy1, nx);
+    const float4 v00 = large == 2 ? nodeone_skb_s(t, gx0, gy0, nx) : (large ? nodeone_skb_l(t, gx0, gy0, nx) : nodeone_skb_m(t, gx0, gy0, nx));
+    const float4 v10 = large == 2 ? nodeone_skb_s(t, gx1, gy0, nx) : (large ? nodeone_skb_l(t, gx1, gy0, nx) : nodeone_skb_m(t, gx1, gy0, nx));
+    const float4 v01 = large == 2 ? nodeone_skb_s(t, gx0, gy1, nx) : (large ? nodeone_skb_l(t, gx0, gy1, nx) : nodeone_skb_m(t, gx0, gy1, nx));
+    const float4 v11 = large == 2 ? nodeone_skb_s(t, gx1, gy1, nx) : (large ? nodeone_skb_l(t, gx1, gy1, nx) : nodeone_skb_m(t, gx1, gy1, nx));
     if (ek <= 0.0f) {
         const float4 a = v00 + (v10 - v00) * fx, b = v01 + (v11 - v01) * fx;
         return a + (b - a) * fy;
@@ -5700,54 +5698,88 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, __TEXTU
       const float rt_l = _log2f(rt_Y);
       const float rt_nr = _clampf(rt_s.x / rt_Y, 0.0f, 4.0f), rt_nb = _clampf(rt_s.z / rt_Y, 0.0f, 4.0f);
       const float rt_cf = smootherstep(-8.5f, -6.5f, rt_l);
-      const float4 rt_bs = rt_cf > 0.0f ? skn_base_at(p_TexR, p_X, p_Y, p_Width, p_Height, 0, rt_l, 2.0f)   // locale
-                                        : make_float4(0.0f, 0.0f, 0.0f, 0.0f);
+      // les grilles au pixel, en bilineaire simple : lisse, sans effet de bloc
+      // au bord d'un detail net (cils, cheveux, texte) - les gardes ci-dessous
+      // protegent les vrais bords
+      const int rt_go = rt_cf > 0.0f;
+      const float4 rt_bs = rt_go ? skn_base_at(p_TexR, p_X, p_Y, p_Width, p_Height, 0, rt_l, 0.0f)   // locale
+                                 : make_float4(0.0f, 0.0f, 0.0f, 0.0f);
+      const float4 rt_bf = rt_go && (skn_ev > 0.0f || skn_sh > 0.0f)
+                         ? skn_base_at(p_TexR, p_X, p_Y, p_Width, p_Height, 2, rt_l, 0.0f)          // fine
+                         : make_float4(0.0f, 0.0f, 0.0f, 0.0f);
       const float rt_k = skn_m * rt_cf;
-      // un reflet franc sort de la cle (trop clair, trop blanc pour etre de la
-      // peau) : Shine agit aussi la ou la peau ENTOURE le pixel (couverture de
-      // la grille locale, 36 px a 1080) - sinon le bord du reflet serait
-      // corrige et pas son coeur, un anneau
-      const float rt_k2 = skn_sh > 0.0f ? _fmaxf(skn_m, smootherstep(0.5f, 0.8f, rt_bs.w)) * rt_cf : 0.0f;
+      // Shine agit aussi la ou la peau ENTOURE de pres le pixel (couverture de
+      // la grille fine, 12 px a 1080) : le coeur d'un reflet sort de la cle (trop
+      // clair, trop blanc), sinon son bord serait corrige et pas lui - un
+      // anneau. Des dents, un blanc d'oeil sont entoures de levres, de cils,
+      // d'ombre : la couverture y reste basse, ils ne sont pas pris.
+      const float rt_k2 = skn_sh > 0.0f ? _fmaxf(skn_m, smootherstep(0.6f, 0.9f, rt_bf.w)) * rt_cf : 0.0f;
       // ni peau ni reflet ici : rien a calculer (la plus grande partie de l'image)
       if (rt_k > 0.0f || rt_k2 > 0.0f) {
       const float4 rt_bl = skn_base_at(p_TexR, p_X, p_Y, p_Width, p_Height, 1, rt_l, 0.0f);
       const float rt_fs = smootherstep(0.02f, 0.12f, rt_bs.w), rt_fl = smootherstep(0.02f, 0.12f, rt_bl.w);
       const float rt_is = 1.0f / _fmaxf(rt_bs.w, 1e-6f), rt_il = 1.0f / _fmaxf(rt_bl.w, 1e-6f);
-      const float rt_sr = rt_bs.x * rt_is, rt_sb = rt_bs.y * rt_is;
+      const float rt_sr = rt_bs.x * rt_is, rt_sb = rt_bs.y * rt_is, rt_sl = rt_bs.z * rt_is;
       const float rt_lr = rt_bl.x * rt_il, rt_lb = rt_bl.y * rt_il, rt_ll = rt_bl.z * rt_il;
-      float rt_r = rt_nr, rt_b = rt_nb;
-      // Evenness - un ecart de couleur modere (plaque, rougeur, dominante
-      // locale) est resorbe ; un grand ecart (levres, maquillage, oeil, bord)
-      // est garde. L'ecart restant croit toujours avec l'ecart de depart :
-      // aucune inversion, aucun palier.
-      {
+      // la couleur du pixel par rapport a celle du visage : u l'axe de la peau
+      // (du blanc vers la peau du visage), v le pixel ; wh = 1 pour un blanc,
+      // 0 pour aussi sature que la peau ; po = son ecart a l'axe (une teinte
+      // jaune, bleue, verte : pas une peau, pas un reflet de peau)
+      const float rt_ux = rt_lr - 1.0f, rt_uy = rt_lb - 1.0f;
+      const float rt_vx = rt_nr - 1.0f, rt_vy = rt_nb - 1.0f;
+      const float rt_u2 = _fmaxf(rt_ux*rt_ux + rt_uy*rt_uy, 0.0025f);
+      const float rt_t = (rt_vx*rt_ux + rt_vy*rt_uy) / rt_u2;
+      const float rt_px = rt_vx - rt_t*rt_ux, rt_py = rt_vy - rt_t*rt_uy;
+      const float rt_po = _sqrtf((rt_px*rt_px + rt_py*rt_py) / rt_u2);
+      const float rt_wh = 1.0f - _clampf(_sqrtf((rt_vx*rt_vx + rt_vy*rt_vy) / rt_u2), 0.0f, 1.0f);
+      const float rt_e = rt_l - rt_ll;
+      // DENTS, BLANC DES YEUX : clairs ET peu colores - Evenness et Tone Match
+      // ne leur donnent jamais la couleur de la peau ni ne touchent leur lumiere
+      const float rt_keep = 1.0f - smootherstep(0.35f, 0.70f, rt_wh) * smootherstep(-0.4f, 0.1f, rt_e);
+      float rt_r = rt_nr, rt_b = rt_nb, rt_dle = 0.0f;
+      // EVENNESS
+      //  couleur : un ecart modere (plaque, rougeur, dominante locale) est
+      //  resorbe ; un grand ecart (levres, maquillage, oeil, bord) est garde -
+      //  l'ecart restant croit toujours avec l'ecart de depart : aucune
+      //  inversion, aucun palier.
+      //  lumiere : la bande moyenne (entre 12 et 36 px a 1080 - taches, marbrures,
+      //  irregularites) est aplanie, avec la meme garde (un vrai relief, une
+      //  ombre portee, plus d'1/2 stop, reste) ; le grain fin (pores, texture),
+      //  plus petit que 12 px, n'est jamais touche.
+      if (skn_ev > 0.0f) {
         const float rt_d = _sqrtf((rt_sr - rt_r)*(rt_sr - rt_r) + (rt_sb - rt_b)*(rt_sb - rt_b));
-        const float rt_ew = skn_ev * rt_fs * (1.0f - smootherstep(0.18f, 0.45f, rt_d));
+        const float rt_ew = skn_ev * rt_fs * rt_keep * (1.0f - smootherstep(0.22f, 0.50f, rt_d));
         rt_r += rt_ew * (rt_sr - rt_r);
         rt_b += rt_ew * (rt_sb - rt_b);
+        if (rt_bf.w > 1e-6f) {
+          const float rt_band = rt_bf.z / rt_bf.w - rt_sl;
+          rt_dle = -skn_ev * rt_fs * rt_keep * smootherstep(0.02f, 0.12f, rt_bf.w) * rt_band
+                 * (1.0f - smootherstep(0.25f, 0.70f, _fabs(rt_band)));
+        }
       }
-      // Tone Match
-      const float rt_z = skn_tm * rt_fs * rt_fl * smootherstep(0.3f, 1.8f, _fabs(rt_l - rt_ll));
+      // TONE MATCH - la couleur locale vers celle du visage, des 0.15 stop
+      // d'ecart de lumiere avec le visage, en plein a 1 stop
+      const float rt_z = skn_tm * rt_fs * rt_fl * rt_keep * smootherstep(0.15f, 1.0f, _fabs(rt_e));
       rt_r += rt_z * (rt_lr - rt_sr);
       rt_b += rt_z * (rt_lb - rt_sb);
-      // Shine
-      const float rt_e = rt_l - rt_ll;
-      const float rt_dp = _sqrtf((rt_nr - 1.0f)*(rt_nr - 1.0f) + (rt_nb - 1.0f)*(rt_nb - 1.0f));
-      const float rt_dl = _fmaxf(_sqrtf((rt_lr - 1.0f)*(rt_lr - 1.0f) + (rt_lb - 1.0f)*(rt_lb - 1.0f)), 0.05f);
-      // la couleur revient des que le pixel depasse le visage (0.15 stop),
-      // la lumiere baisse plus haut (0.4 a 2 stops) : le bord d'un reflet
-      // reprend sa couleur avec son coeur - pas d'anneau blanc autour
-      const float rt_wd = smootherstep(0.0f, 0.5f, _clampf(1.0f - rt_dp / rt_dl, 0.0f, 1.0f)) * rt_fl;
-      const float rt_sh = skn_sh * smootherstep(0.4f, 2.0f, rt_e) * rt_wd;
-      const float rt_shc = skn_sh * smootherstep(0.15f, 1.2f, rt_e) * rt_wd;
+      // SHINE - au-dessus du visage (+0.25 stop), plus blanc que sa peau et
+      // sur l'axe blanc-peau (un reflet est de la lumiere blanche sur de la
+      // peau ; une dent est jaune, un blanc d'oeil entoure de cils) :
+      // l'exces de lumiere x est comprime en x / (1 + k x) - pente toujours
+      // positive (jamais d'inversion), jamais au-dessus de l'original (jamais
+      // d'ecretage) ; a 1, un reflet a +2 stops redescend a +0.5. La couleur
+      // de la peau revient avec lui.
+      const float rt_wd = smootherstep(0.05f, 0.55f, rt_wh) * (1.0f - smootherstep(0.35f, 0.7f, rt_po)) * rt_fl;
+      const float rt_x = _fmaxf(rt_e - 0.25f, 0.0f);
+      const float rt_kk = 3.0f * skn_sh * rt_wd;
+      const float rt_dls = rt_x / (1.0f + rt_kk * rt_x) - rt_x;
+      const float rt_shc = 0.85f * skn_sh * smootherstep(0.0f, 0.8f, rt_e) * rt_wd;
       const float rt_r2 = rt_r + rt_shc * (rt_lr - rt_r);
       const float rt_b2 = rt_b + rt_shc * (rt_lb - rt_b);
-
-
       const float rt_dr = (rt_r - rt_nr) * rt_k + (rt_r2 - rt_r) * rt_k2;
       const float rt_db = (rt_b - rt_nb) * rt_k + (rt_b2 - rt_b) * rt_k2;
       skn_rdn = make_float3(rt_dr, -(0.274118483067f*rt_dr - 0.147750422359f*rt_db) / 0.873631775379f, rt_db);
-      skn_rdl = -0.6f * rt_sh * _fmaxf(rt_e - 0.4f, 0.0f) * rt_k2;
+      skn_rdl = rt_dle * rt_k + rt_dls * rt_k2;
       }
     }
 #endif
