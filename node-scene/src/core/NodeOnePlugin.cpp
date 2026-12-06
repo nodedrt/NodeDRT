@@ -15,6 +15,7 @@
 #include "NodeTexture.h"
 #include "NodeDensity.h"
 #include "NodeDrtOffTables.h"
+#include "NodeMatte.h"
 
 #include <algorithm>
 #include <cmath>
@@ -45,6 +46,10 @@ namespace nodeone {
 
 static const char* const kSrcClip = kOfxImageEffectSimpleSourceClipName;
 static const char* const kDstClip = kOfxImageEffectOutputClipName;
+// V2.1 : Skin > Mask > Full Frame - la cle de peau a 1 sur toute l'image
+// (source du masque 1, voir nodeone_mkey). L'entree de masque externe (source
+// 2) reste dans les noyaux mais n'est pas proposee.
+static const char* const kMatteParam = "skn_full";
 
 // The LUT menu saves an index, and the index would move if the LUT folder
 // changed. The chosen LUT's name is stored alongside it so a grade reopened
@@ -417,6 +422,16 @@ private:
 
         std::vector<uint32_t> block;
         fillParams(args.time, block);
+
+        // V2.1 : SOURCE DU MASQUE PEAU (0 la cle, 1 toute l'image - Full Frame).
+        int matteSrc = 0;
+        for (int i = 0; i < _def.nParams; ++i)
+            if (std::strcmp(_def.params[i].name, kMatteParam) == 0 && _def.params[i].offset != kNoOffset) {
+                int32_t v = 0;
+                std::memcpy(&v, &block[_def.params[i].offset / 4], 4);
+                matteSrc = v != 0 ? 1 : 0;
+                break;
+            }
 #ifdef NODEDRT_TRIAL
         // Trial build: once the trial is over, the kernel's hidden switch
         // covers the picture with the watermark.
@@ -486,6 +501,7 @@ private:
             job.lut = lut;
             job.lutConv = drtConv.on ? &drtConv : nullptr;
             job.scratch = _scratch;
+            job.matteSrc = matteSrc;
             std::string err;
             if (!metalRender(job, err)) {
                 setPersistentMessage(OFX::Message::eMessageError, "", std::string(_def.label) + ": " + err);
@@ -495,6 +511,16 @@ private:
         }
 
         // ---- CPU -------------------------------------------------------------
+        // V2.1 : l'entree Skin Matte pour le rendu CPU de ce fil (cpuRender la
+        // passe a ses fils), effacee en sortie
+        struct CpuMatteScope {
+            ~CpuMatteScope() { cpuMatte() = MatteRef(); }
+        } cpuMatteScope;
+        {
+            MatteRef& m = cpuMatte();
+            m = MatteRef();
+            m.src = matteSrc;
+        }
         const float* sp = static_cast<const float*>(src->getPixelAddress(sb.x1, sb.y1));
         float* dp = static_cast<float*>(dst->getPixelAddress(db.x1, db.y1));
         const ptrdiff_t srf = src->getRowBytes() / (ptrdiff_t)sizeof(float);
@@ -566,10 +592,14 @@ void cpuRender(const PluginDef& def, const void* params, const float* src, ptrdi
     }
     std::vector<std::thread> pool;
     pool.reserve(n);
+    const MatteRef mr = cpuMatte();   // V2.1 : l'entree Skin Matte, recopiee sur chaque fil
     for (unsigned i = 0; i < n; ++i) {
         const int a = r0 + (int)((long long)rows * i / n);
         const int b = r0 + (int)((long long)rows * (i + 1) / n);
-        pool.emplace_back([=, &def] { def.cpuRender(params, src, srcRowFloats, dst, dstRowFloats, W, H, a, b, flipY); });
+        pool.emplace_back([=, &def] {
+            cpuMatte() = mr;
+            def.cpuRender(params, src, srcRowFloats, dst, dstRowFloats, W, H, a, b, flipY);
+        });
     }
     for (auto& t : pool) t.join();
 }

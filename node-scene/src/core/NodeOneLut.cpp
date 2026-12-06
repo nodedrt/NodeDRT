@@ -168,7 +168,7 @@ std::vector<LutEntry> buildCatalog()
     return out;
 }
 
-std::mutex gLutMutex;
+std::mutex& gLutMutex = *new std::mutex;   // jamais detruit (compilations en tache de fond a la sortie)
 std::map<std::string, Lut3D> gLuts;
 std::map<std::string, std::string> gLutErrors;
 

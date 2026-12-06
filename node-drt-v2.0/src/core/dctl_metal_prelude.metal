@@ -94,6 +94,10 @@ struct DctlTex {
     const device half* film;   // film print tables (NodeFilm), or a dummy
     int filmN;                 // grid size of one table (0: no tables)
     device float* ost;         // NODE DRT v3: per-pixel state between staged passes (DRT Off)
+    const device float* mat;   // V2.1: the Skin Matte input (RGBA), or the source when none
+    int matRow, matW, matH;    // its floats per row and size (matRow 0: no matte connected)
+    int msrc;                  // V2.1: skin mask source - 0 skin key, 1 whole image, 2 external matte
+    device float* skb;         // V2.1: skin base grids (Evenness / Shine / Tone Match), or a dummy
 };
 inline float _tex2D(DctlTex t, int x, int y) {
     x = x < 0 ? 0 : (x >= t.w ? t.w - 1 : x);
@@ -112,6 +116,49 @@ inline float3 nodeone_skin_feat(DctlTex t, int x, int y, int pass) {
     const int row = t.flipY ? (t.h - 1 - y) : y;
     const device float* p = t.aux + pass * t.auxPlane + (row * t.w + x) * 4;
     return float3(p[0], p[1], p[2]);
+}
+
+// NODE DRT V2.1 - SOURCE DU MASQUE PEAU. 0 : la cle de peau (m tel quel) ;
+// 1 : toute l'image (1 partout) ; 2 : le masque branche sur l'entree Skin
+// Matte (sa luminance, bornee 0..1 ; 0 partout si rien n'est branche). Lu au
+// pixel d'echantillon, il remplace la decision de peau AVANT Softness et Edge
+// Refine : tout le reste de la section suit, au pixel pres, comme la cle.
+#define NODEONE_MATTE 1
+inline float nodeone_mkey(DctlTex t, int x, int y, float m) {
+    if (t.msrc == 1) return 1.0f;
+    if (t.msrc != 2) return m;
+    if (t.matRow <= 0 || t.matW <= 0 || t.matH <= 0) return 0.0f;
+    x = x < 0 ? 0 : (x >= t.w ? t.w - 1 : x);
+    y = y < 0 ? 0 : (y >= t.h ? t.h - 1 : y);
+    const int mx = t.matW == t.w ? x : ((2 * x + 1) * t.matW) / (2 * t.w);
+    const int my = t.matH == t.h ? y : ((2 * y + 1) * t.matH) / (2 * t.h);
+    const int row = t.flipY ? (t.matH - 1 - my) : my;
+    const device float* p = t.mat + row * t.matRow + mx * 4;
+    const float v = 0.2126f * p[0] + 0.7152f * p[1] + 0.0722f * p[2];
+    return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
+}
+
+// NODE DRT V2.1 - LE FOND DE PEAU (Evenness, Shine, Tone Match) : dans le
+// tampon skb, la grille fine, puis la locale, puis la visage, chacune a une
+// place fixe (sa plus grande taille possible : pas 2, 4, 8). Un point = 4 floats.
+#define NODEONE_SKB 1
+inline int nodeone_skb_capf(int W, int H) { return ((W / 2 + 1) * (H / 2 + 1)) * 4; }
+inline int nodeone_skb_capm(int W, int H) { return ((W / 4 + 1) * (H / 4 + 1)) * 4; }
+inline float4 nodeone_skb_m(DctlTex t, int gx, int gy, int nmx) {
+    const device float* p = t.skb + nodeone_skb_capf(t.w, t.h) + (gy * nmx + gx) * 4;
+    return float4(p[0], p[1], p[2], p[3]);
+}
+inline float4 nodeone_skb_s(DctlTex t, int gx, int gy, int nbx) {
+    const device float* p = t.skb + (gy * nbx + gx) * 4;
+    return float4(p[0], p[1], p[2], p[3]);
+}
+inline float4 nodeone_skb_l(DctlTex t, int gx, int gy, int nlx) {
+    const device float* p = t.skb + nodeone_skb_capf(t.w, t.h) + nodeone_skb_capm(t.w, t.h) + (gy * nlx + gx) * 4;
+    return float4(p[0], p[1], p[2], p[3]);
+}
+inline void nodeone_skb_put(DctlTex t, int off, float4 v) {
+    device float* p = t.skb + off;
+    p[0] = v.x; p[1] = v.y; p[2] = v.z; p[3] = v.w;
 }
 
 // NODE DRT V2.0.1 - releve de la dominante (cle peau) : un petit tampon lie a

@@ -125,7 +125,7 @@ float safeScale(const DensitySettings& P)
 // The scan costs a few milliseconds: done once per setting, not per frame.
 float safeScaleCached(const DensitySettings& P)
 {
-    static std::mutex m;
+    static std::mutex& m = *new std::mutex;   // jamais detruit (compilations en tache de fond a la sortie)
     static float key[12] = {NAN};
     static float val = 1.0f;
     const float k[12] = {P.zone[0], P.zone[1], P.zone[2], P.hue[0], P.hue[1], P.hue[2], P.hue[3], P.hue[4], P.hue[5],

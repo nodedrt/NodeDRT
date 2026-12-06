@@ -22,9 +22,11 @@
 #include <mutex>
 #include <string>
 #include <vector>
+#include <thread>
 
 #include "NodeOneLut.h"
 #include "NodeOneMetal.h"
+#include "NodeMatte.h"
 #include "NodeOneChain.h"
 #include "NodeOnePlugin.h"
 #include "lut_metal_src.h"
@@ -43,7 +45,18 @@ namespace {
 
 struct KernelDims {
     int32_t width, height, rowFloatsSrc, rowFloatsDst, flipY, pad0, pad1, pad2;
+    int32_t matRow, matW, matH, msrc;   // V2.1 : l'entree Skin Matte et la source du masque peau
 };
+
+// V2.1 - L'ENTREE SKIN MATTE du rendu en cours, sur le fil qui encode (le rendu
+// d'une instance est encode d'un bout a l'autre sur un seul fil) : chaque
+// etage la lie a l'index 7. Rien de renseigne : la source, matRow 0.
+struct MatteBind {
+    void* buf = nullptr;
+    int row = 0, w = 0, h = 0, src = 0;
+    void* skb = nullptr;   // V2.1 : le fond de peau (index 8), ou rien
+};
+MatteBind& matteBind() { static thread_local MatteBind m; return m; }
 
 struct Entry {
     id<MTLComputePipelineState> pso = nil;
@@ -232,7 +245,8 @@ std::string specKey(id<MTLDevice> dev, const PluginDef* def, const void* params,
         if (macros) macros[@"NODEONE_SKIN_PREPASS"] = [NSString stringWithFormat:@"%d", skinPrepass];
         // releve de la dominante (3, 4) : il n'ecrit que son petit tampon (l'etage
         // 5, la cle floutee, ecrit son plan comme les autres)
-        if (macros && (skinPrepass == 3 || skinPrepass == 4)) macros[@"NODEONE_OFF_NOWRITE"] = @"1";
+        if (macros && (skinPrepass == 3 || skinPrepass == 4 || skinPrepass == 6 || skinPrepass == 7))
+            macros[@"NODEONE_OFF_NOWRITE"] = @"1";   // V2.1 : 6, 7 le fond de peau, dans son tampon
     }
     {   // film print tables: their presence is fixed for the session
         int fn = 0; unsigned long fb = 0;
@@ -401,6 +415,9 @@ int skinPasses(const PluginDef* def, const void* params)
     const float hi = P("skin_hi"), mid = P("skin_mid"), sh = P("skin_sh");
     const float line = P("trim_skin");
     const float zones = P("skin_zones"), chk = P("skin_check");
+    bool f2 = false;   // V2.1 : Evenness, Shine, Tone Match (absents d'un autre effet : 0)
+    const float ev = specParamF(def, params, "skn_even", f2), shn = specParamF(def, params, "skn_shine", f2),
+                tmt = specParamF(def, params, "skn_tmatch", f2);
     if (!ok) return 0;
     const float I = byp != 0.0f ? 0.0f : std::fmin(std::fmax(inten, 0.0f), 1.0f);
     const bool col = colByp == 0.0f && I > 0.0f && (sat != 0.0f || lum != 0.0f || con != 0.0f || r != 0.0f || g != 0.0f || b != 0.0f || rb > 0.0f ||
@@ -409,7 +426,22 @@ int skinPasses(const PluginDef* def, const void* params)
     // Light : un troisieme plan, Light calcule sur sa grille (plan 2, qui lit
     // le plan 1). Sans Light, la cle seule suffit (plan 0).
     if (lig) return 3;
+    // V2.1 : le fond de peau (etage 6) relit la couleur de ses echantillons a
+    // la source : pas besoin du plan 1 en pleine resolution
+    if (I > 0.0f && (ev > 0.0f || shn > 0.0f || tmt > 0.0f)) return 1;
     return (col || zones == 1.0f || chk == 1.0f) ? 1 : 0;
+}
+
+// V2.1 : Evenness / Shine / Tone Match actifs (memes conditions que skn_ret du
+// DCTL) - les etages 6 et 7 (le fond de peau) tournent alors.
+bool skinRetouch(const PluginDef* def, const void* params)
+{
+    bool f = false, ok = true;
+    auto P = [&](const char* n) { const float v = specParamF(def, params, n, f); ok = ok && f; return v; };
+    const float byp = P("skin_bypass"), inten = P("skin_int");
+    const float ev = P("skn_even"), shn = P("skn_shine"), tmt = P("skn_tmatch");
+    if (!ok || byp != 0.0f) return false;
+    return std::fmin(std::fmax(inten, 0.0f), 1.0f) > 0.0f && (ev > 0.0f || shn > 0.0f || tmt > 0.0f);
 }
 
 // NODE DRT v3 - DRT Off, chemin complet : le meme choix que le DCTL (off_full,
@@ -471,6 +503,9 @@ struct MetalScratch {
     NSUInteger skinBytes = 0;
     // V2.0.1 : releve de la dominante de la cle peau (64 x 36 blocs x 2 + les gains)
     id<MTLBuffer> surv = nil;
+    // V2.1 : le fond de peau (grilles fine, locale, visage)
+    id<MTLBuffer> skb = nil;
+    NSUInteger skbBytes = 0;
     // reglages stables de CETTE instance (voir kSettle) : leur empreinte,
     // depuis quand, et un compteur qui annule une compilation differee
     uint64_t stHash = 0;
@@ -505,7 +540,7 @@ static void scratchBegin(MetalScratch* s, id<MTLDevice> dev, id<MTLCommandQueue>
         for (int i = 0; i < 6; ++i) { s->tex[i] = nil; s->texBytes[i] = 0; }
         for (int i = 0; i < 3; ++i) { s->tbl[i] = nil; s->tblData[i].clear(); }
         for (int i = 0; i < 5; ++i) { s->dens[i] = nil; s->densBytes[i] = 0; }
-        s->skin = nil; s->skinBytes = 0; s->surv = nil;
+        s->skin = nil; s->skinBytes = 0; s->surv = nil; s->skb = nil; s->skbBytes = 0;
         s->offState = nil; s->offBytes = 0;
         s->dev = dev;
     }
@@ -533,6 +568,7 @@ void metalScratchDestroy(MetalScratch* s)
         for (int i = 0; i < 3; ++i) s->tbl[i] = nil;
         for (int i = 0; i < 5; ++i) s->dens[i] = nil;
         s->skin = nil;
+        s->skb = nil;
         if (s->lastCb) [s->lastCb waitUntilCompleted];
         s->lastCb = nil;
         s->lastQueue = nil;
@@ -551,7 +587,7 @@ namespace {
 // nil with n = 0 when the plugin carries no tables.
 id<MTLBuffer> filmBuffer(id<MTLDevice> dev, int& n)
 {
-    static std::mutex m;
+    static std::mutex& m = *new std::mutex;   // jamais detruit : une compilation en tache de fond peut finir apres la sortie
     static std::map<unsigned long long, id<MTLBuffer>> cache;
     unsigned long bytes = 0;
     const void* data = filmTablesHalf(n, bytes);
@@ -573,7 +609,10 @@ void encodeStage(id<MTLCommandBuffer> cb, id<MTLComputePipelineState> pso, const
 {
     int filmN = 0;
     id<MTLBuffer> film = filmBuffer(pso.device, filmN);
-    KernelDims d = {W, H, inRowFloats, outRowFloats, flipY, filmN, 0, 0};
+    const MatteBind& mb = matteBind();
+    id<MTLBuffer> mat = mb.buf ? (__bridge id<MTLBuffer>)mb.buf : nil;
+    KernelDims d = {W, H, inRowFloats, outRowFloats, flipY, filmN, 0, 0,
+                    mat ? mb.row : 0, mat ? mb.w : 0, mat ? mb.h : 0, mb.src};
     id<MTLComputeCommandEncoder> enc = [cb computeCommandEncoder];
     [enc setComputePipelineState:pso];
     [enc setBytes:params length:paramsSize atIndex:0];
@@ -583,6 +622,9 @@ void encodeStage(id<MTLCommandBuffer> cb, id<MTLComputePipelineState> pso, const
     [enc setBuffer:(aux ? aux : in) offset:0 atIndex:4];   // skin pre-pass values (unused otherwise)
     [enc setBuffer:(film ? film : in) offset:0 atIndex:5]; // film print tables (filmN = 0: none)
     [enc setBuffer:(ost ? ost : in) offset:0 atIndex:6];   // DRT Off en etages : l'etat entre passes
+    [enc setBuffer:(mat ? mat : in) offset:0 atIndex:7];   // V2.1 : Skin Matte (matRow 0 : aucun)
+    id<MTLBuffer> skb = mb.skb ? (__bridge id<MTLBuffer>)mb.skb : nil;
+    [enc setBuffer:(skb ? skb : in) offset:0 atIndex:8];   // V2.1 : fond de peau (lu seulement s'il sert)
     const NSUInteger tw = pso.threadExecutionWidth;
     const NSUInteger th = MAX((NSUInteger)1, pso.maxTotalThreadsPerThreadgroup / tw);
     const MTLSize tg = MTLSizeMake(tw, MIN(th, (NSUInteger)8), 1);
@@ -606,7 +648,7 @@ struct LutKernelParams {
 // The LUT kernel is the same for every effect, so one pipeline per device.
 id<MTLComputePipelineState> lutPipeline(id<MTLDevice> dev, std::string& error)
 {
-    static std::mutex m;
+    static std::mutex& m = *new std::mutex;   // jamais detruit : une compilation en tache de fond peut finir apres la sortie
     static std::map<unsigned long long, id<MTLComputePipelineState>> cache;
     static std::map<unsigned long long, std::string> errors;
     const unsigned long long key = dev.registryID;
@@ -712,7 +754,7 @@ struct TexturePsos { id<MTLComputePipelineState> p[TX_N]; };
 
 bool texturePipelines(id<MTLDevice> dev, TexturePsos& out, std::string& error)
 {
-    static std::mutex m;
+    static std::mutex& m = *new std::mutex;   // jamais detruit : une compilation en tache de fond peut finir apres la sortie
     static std::map<unsigned long long, TexturePsos> cache;
     static std::map<unsigned long long, std::string> errors;
     const unsigned long long key = dev.registryID;
@@ -879,7 +921,7 @@ struct DensityPsos { id<MTLComputePipelineState> p[DP_N]; };
 
 bool densityPipelines(id<MTLDevice> dev, DensityPsos& out, std::string& error)
 {
-    static std::mutex m;
+    static std::mutex& m = *new std::mutex;   // jamais detruit : une compilation en tache de fond peut finir apres la sortie
     static std::map<unsigned long long, DensityPsos> cache;
     static std::map<unsigned long long, std::string> errors;
     const unsigned long long key = dev.registryID;
@@ -1037,6 +1079,23 @@ void metalPrewarm(const PluginDef& def, const void* params)
 
 bool metalRender(const MetalJob& j, std::string& error)
 {
+    // V2.1 : l'entree Skin Matte pour tous les etages de ce rendu, puis rien
+    struct MatteScope {
+        explicit MatteScope(const MetalJob& j) {
+            MatteBind& m = matteBind();
+            m.buf = j.matteBuffer; m.row = j.matteRowFloats; m.w = j.matteW; m.h = j.matteH; m.src = j.matteSrc;
+            // le repli CPU (cpuFallback) lit la meme entree, en memoire partagee
+            MatteRef& c = cpuMatte();
+            c = MatteRef();
+            c.src = j.matteSrc;
+            if (j.matteBuffer) {
+                id<MTLBuffer> b = (__bridge id<MTLBuffer>)j.matteBuffer;
+                c.p = static_cast<const float*>(b.contents);
+                c.row = j.matteRowFloats; c.w = j.matteW; c.h = j.matteH;
+            }
+        }
+        ~MatteScope() { matteBind() = MatteBind(); cpuMatte() = MatteRef(); }
+    } matteScope(j);
     @autoreleasepool {
         id<MTLCommandQueue> queue = (__bridge id<MTLCommandQueue>)j.commandQueue;
         id<MTLBuffer> src = (__bridge id<MTLBuffer>)j.srcBuffer;
@@ -1273,9 +1332,13 @@ bool metalRender(const MetalJob& j, std::string& error)
                 // (la plus rapide des trois) - quatre a la fois
                 for (int t = 3; t >= 1; --t) {
                     const int lim = kSpecMaxInFlight;
-                    specializedPipeline(dev, j.def, j.params, 3, 0, -1, 0, 0, 3, true, lim);   // releve de la dominante (|GEN)
-                    specializedPipeline(dev, j.def, j.params, 4, 0, -1, 0, 0, 3, true, lim);
+                    specializedPipeline(dev, j.def, j.params, 3, 0, -1, 0, 0, t, true, lim);   // releve de la dominante
+                    specializedPipeline(dev, j.def, j.params, 4, 0, -1, 0, 0, t, true, lim);
                     specializedPipeline(dev, j.def, j.params, 5, 1, -1, 0, 0, t, true, lim);   // cle floutee
+                    if (skinRetouch(j.def, j.params)) {   // V2.1 : le fond de peau
+                        specializedPipeline(dev, j.def, j.params, 6, 1, -1, 0, 0, t, true, lim);
+                        specializedPipeline(dev, j.def, j.params, 7, 0, -1, 0, 0, t, true, lim);
+                    }
                     specializedPipeline(dev, j.def, j.params, 0, 0, -1, 0, 0, t, true, lim);
                     specializedPipeline(dev, j.def, j.params, -1, 3, -1, 0, 0, t, true, lim);
                     specializedPipeline(dev, j.def, j.params, 1, 0, -1, 0, 0, t, true, lim);
@@ -1285,13 +1348,14 @@ bool metalRender(const MetalJob& j, std::string& error)
             }
         }
         if (const int sp = j.scratch ? skinPasses(j.def, j.params) : 0) {
-            id<MTLComputePipelineState> pre[6] = {nil, nil, nil, nil, nil, nil};   // 3, 4 : releve de la dominante ; 5 : cle floutee
+            id<MTLComputePipelineState> pre[8] = {nil, nil, nil, nil, nil, nil, nil, nil};   // 3, 4 : releve de la dominante ; 5 : cle floutee ; 6, 7 : fond de peau
+            const bool ret = skinRetouch(j.def, j.params);
             id<MTLComputePipelineState> mainF = nil;
             bool preOk = false;
             // "reglages au rendu" demandee D'ABORD (elle garde sa place dans la
             // file de compilation et dans le cache), puis la variante
             // specialisee, prise des qu'elle est prete.
-            id<MTLComputePipelineState> preT[4][6] = {};
+            id<MTLComputePipelineState> preT[4][8] = {};
             id<MTLComputePipelineState> mainT[4] = {nil, nil, nil, nil};
             bool okT[4] = {false, false, false, false};
             // dans l'ordre : peau au rendu (1), tous les sliders au rendu (2),
@@ -1299,23 +1363,27 @@ bool metalRender(const MetalJob& j, std::string& error)
             // lancee seulement quand un etage "au rendu" est pret et les
             // reglages stables
             const int order[4] = {1, 2, 3, 0};
+            auto pickTier = [&]() -> int {
             for (int k = 0; k < 4; ++k) {
                 const int t = order[k];
                 if (t == 0 && tierForce) continue;
                 if (t == 1 && tierForce >= 2) continue;
                 if (t == 2 && tierForce >= 3) continue;
                 const bool start = t != 0 || ((okT[1] || okT[2] || okT[3]) && stable);
-                const int lim = t == 0 ? 1 : kSpecMaxInFlight;   // la specialisee : une compilation a la fois
+                // la specialisee : 3 compilations a la fois au plus (V2.0.1 : avec
+                // plusieurs instances, une seule a la fois mettait pres d'une minute
+                // a rendre la lecture fluide ; elle ne demarre qu'une fois les
+                // reglages stables, jamais pendant un glisser)
+                const int lim = t == 0 ? 3 : kSpecMaxInFlight;
                 preT[t][0] = specializedPipeline(dev, j.def, j.params, 0, 0, -1, 0, 0, t, start, lim);
                 preT[t][1] = sp >= 2 ? specializedPipeline(dev, j.def, j.params, 1, 0, -1, 0, 0, t, start, lim) : nil;
                 preT[t][2] = sp >= 3 ? specializedPipeline(dev, j.def, j.params, 2, 2, -1, 0, 0, t, start, lim) : nil;   // lit les plans 0..1
                 // V2.0.1 : la cle suit la balance - releve de la dominante (3 : blocs,
                 // 4 : reduction), lu par les pre-calculs 0 et 2
-                // le releve est leger (quelques milliers de fils) : sa version "tout au
-                // rendu" (|GEN), compilee une fois par session et partagee par toutes
-                // les instances, suffit - deux compilations de moins a chaque reglage
-                preT[t][3] = specializedPipeline(dev, j.def, j.params, 3, 0, -1, 0, 0, 3, true, kSpecMaxInFlight);
-                preT[t][4] = specializedPipeline(dev, j.def, j.params, 4, 0, -1, 0, 0, 3, true, kSpecMaxInFlight);
+                // (une version "tout au rendu" partagee a ete essayee : sa compilation
+                // est longue et bloquait tous les etages en attendant - non)
+                preT[t][3] = specializedPipeline(dev, j.def, j.params, 3, 0, -1, 0, 0, t, start, lim);
+                preT[t][4] = specializedPipeline(dev, j.def, j.params, 4, 0, -1, 0, 0, t, start, lim);
                 // V2.0.1 : la cle floutee (Softness + Edge Refine) une fois, dans le
                 // plan 1 apres Light - le noyau principal n'a plus qu'a la lire
                 preT[t][5] = specializedPipeline(dev, j.def, j.params, 5, 1, -1, 0, 0, t, start, lim);
@@ -1325,12 +1393,32 @@ bool metalRender(const MetalJob& j, std::string& error)
                 okT[t] = mainT[t] != nil;
                 for (int p = 0; p < sp; ++p) okT[t] = okT[t] && preT[t][p];
                 okT[t] = okT[t] && preT[t][3] && preT[t][4] && preT[t][5];
+                // V2.1 : le fond de peau - 6 la grille fine (lit le plan 0 et la source), 7 les
+                // grilles locale et visage (lit la fine)
+                if (ret) {
+                    preT[t][6] = specializedPipeline(dev, j.def, j.params, 6, 1, -1, 0, 0, t, start, lim);
+                    preT[t][7] = specializedPipeline(dev, j.def, j.params, 7, 0, -1, 0, 0, t, start, lim);
+                    okT[t] = okT[t] && preT[t][6] && preT[t][7];
+                }
             }
-            const int use = okT[0] ? 0 : (okT[1] ? 1 : (okT[2] ? 2 : (okT[3] ? 3 : -1)));
+            return okT[0] ? 0 : (okT[1] ? 1 : (okT[2] ? 2 : (okT[3] ? 3 : -1)));
+            };
+            int use = pickTier();
+            // V2.1 : Evenness, Shine, Tone Match n'existent que par le pre-calcul
+            // (leurs grilles) : le noyau generique ne sait pas les faire. Plutot que
+            // rendre une image sans eux, on attend qu'un etage soit compile - une
+            // seule fois par session, quelques secondes.
+            if (use < 0 && ret) {
+                const double t0 = nowSeconds();
+                while (use < 0 && nowSeconds() - t0 < 90.0) {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(15));
+                    use = pickTier();
+                }
+            }
             static const bool skinTrace = std::getenv("NODEONE_SKIN_TRACE") != nullptr;   // banc d'essai
             if (skinTrace) fputc(use == 0 ? 'F' : (use == 1 ? 'R' : (use == 2 ? 'A' : (use == 3 ? 'E' : 'G'))), stderr);
             if (use >= 0) {
-                for (int p = 0; p < 6; ++p) pre[p] = preT[use][p];
+                for (int p = 0; p < 8; ++p) pre[p] = preT[use][p];
                 mainF = mainT[use];
                 preOk = true;
             }
@@ -1358,6 +1446,32 @@ bool metalRender(const MetalJob& j, std::string& error)
                         encodeStage(cb, pre[p], j.params, j.def->paramsSize, input, inRow, j.scratch->skin,
                                     j.width * 4, j.width, j.height, j.flipY, p >= 2 ? j.scratch->skin : nil, plane * p,
                                     p != 1 ? j.scratch->surv : nil);
+                    // V2.1 : le fond de peau, avant que l'etage 5 ne remplace la couleur
+                    // du plan 1 : la grille fine, puis la locale et la visage
+                    if (ret) {
+                        const NSUInteger need = (NSUInteger)(((j.width / 2 + 1) * (j.height / 2 + 1) + (j.width / 4 + 1) * (j.height / 4 + 1) +
+                                                             (j.width / 8 + 1) * (j.height / 8 + 1)) * 4) * sizeof(float);
+                        if (j.scratch->skbBytes < need || !j.scratch->skb) {
+                            j.scratch->skb = [dev newBufferWithLength:need options:MTLResourceStorageModePrivate];
+                            j.scratch->skbBytes = j.scratch->skb ? need : 0;
+                        }
+                        matteBind().skb = (__bridge void*)j.scratch->skb;
+                        if (j.scratch->skb) {
+                            // juste les fils utiles : chaque fil fait d'abord tout le debut
+                            // du noyau (meme pour sortir tout de suite) - lancer l'image
+                            // entiere coutait plus que les grilles elles-memes. Meme
+                            // calcul de pas que skn_bstep du DCTL.
+                            int ls = (int)((float)j.height * 0.000925926f * 2.0f + 0.5f);
+                            ls = ls < 1 ? 1 : ls;
+                            const int B = 2 * ls;
+                            const int nbx = (j.width - 1) / B + 1, nby = (j.height - 1) / B + 1;
+                            const int nmx = (nbx - 1) / 2 + 1, nmy = (nby - 1) / 2 + 1, nly = (nby - 1) / 4 + 1;
+                            encodeStage(cb, pre[6], j.params, j.def->paramsSize, input, inRow, j.scratch->skin,
+                                        j.width * 4, j.width, j.height, j.flipY, j.scratch->skin, 0, nil, nbx, nby);
+                            encodeStage(cb, pre[7], j.params, j.def->paramsSize, input, inRow, j.scratch->skin,
+                                        j.width * 4, j.width, j.height, j.flipY, nil, 0, nil, nmx, nmy + nly);
+                        }
+                    }
                     // la cle floutee, dans le plan 1 (la couleur y a servi a Light)
                     encodeStage(cb, pre[5], j.params, j.def->paramsSize, input, inRow, j.scratch->skin,
                                 j.width * 4, j.width, j.height, j.flipY, j.scratch->skin, plane * 1);

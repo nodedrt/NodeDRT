@@ -25,6 +25,9 @@ struct MetalJob {
     const TexturePlan* texture = nullptr;  // grain / halation stage before the DCTL, or null
     const DensityPlan* density = nullptr;  // Density Pro stage, first of all, or null
     const LutOutConv* lutConv = nullptr;   // NODE DRT v3: conversion after the LUT, or null
+    void* matteBuffer = nullptr;           // V2.1: id<MTLBuffer> of the Skin Matte input, or null
+    int matteRowFloats = 0, matteW = 0, matteH = 0;
+    int matteSrc = 0;                      // V2.1: skin mask source (0 key, 1 whole image, 2 matte)
 };
 
 // Encodes the effect on the host queue. Returns false (with a message) if the

@@ -302,15 +302,15 @@ def params_block(params):
 def emit_metal(prelude, dctl_name, pblock, body, texture):
     if texture:
         call = 'dctl_transform(P, W, H, x, y, tr, tg, tb)'
-        setup = ('    DctlTex tr = {src, D.rowFloatsSrc, W, H, 0, D.flipY, aux, W * H * 4, film, D.pad0, ost};\n'
-                 '    DctlTex tg = {src, D.rowFloatsSrc, W, H, 1, D.flipY, aux, W * H * 4, film, D.pad0, ost};\n'
-                 '    DctlTex tb = {src, D.rowFloatsSrc, W, H, 2, D.flipY, aux, W * H * 4, film, D.pad0, ost};\n')
+        setup = ('    DctlTex tr = {src, D.rowFloatsSrc, W, H, 0, D.flipY, aux, W * H * 4, film, D.pad0, ost, mat, D.matRow, D.matW, D.matH, D.msrc, skb};\n'
+                 '    DctlTex tg = {src, D.rowFloatsSrc, W, H, 1, D.flipY, aux, W * H * 4, film, D.pad0, ost, mat, D.matRow, D.matW, D.matH, D.msrc, skb};\n'
+                 '    DctlTex tb = {src, D.rowFloatsSrc, W, H, 2, D.flipY, aux, W * H * 4, film, D.pad0, ost, mat, D.matRow, D.matW, D.matH, D.msrc, skb};\n')
     else:
         call = 'dctl_transform(P, W, H, x, y, s[0], s[1], s[2])'
         setup = ''
     kernel = '''
 #line 1 "node_one_kernel"
-struct DctlDims { int width, height, rowFloatsSrc, rowFloatsDst, flipY, pad0, pad1, pad2; };
+struct DctlDims { int width, height, rowFloatsSrc, rowFloatsDst, flipY, pad0, pad1, pad2, matRow, matW, matH, msrc; };
 kernel void node_one_main(constant DctlParams& P [[buffer(0)]],
                           const device float* src [[buffer(1)]],
                           device float* dst [[buffer(2)]],
@@ -318,6 +318,8 @@ kernel void node_one_main(constant DctlParams& P [[buffer(0)]],
                           const device float* aux [[buffer(4)]],
                           const device half* film [[buffer(5)]],
                           device float* ost [[buffer(6)]],
+                          const device float* mat [[buffer(7)]],
+                          device float* skb [[buffer(8)]],
                           uint2 gid [[thread_position_in_grid]])
 {
     const int W = D.width, H = D.height;
@@ -346,6 +348,11 @@ def emit_cpu(ns, dctl_name, pblock, body, texture):
                  '    ::dctl::Tex tr = {src, srcRowFloats, W, H, 0, flipY, film, filmN};\n'
                  '    ::dctl::Tex tg = {src, srcRowFloats, W, H, 1, flipY, film, filmN};\n'
                  '    ::dctl::Tex tb = {src, srcRowFloats, W, H, 2, flipY, film, filmN};\n'
+                 '    // V2.1 : la source du masque peau et l entree Skin Matte (NodeMatte.h)\n'
+                 '    { const ::nodeone::MatteRef& m_ = ::nodeone::cpuMatte();\n'
+                 '      tr.mat = tg.mat = tb.mat = m_.p; tr.matRow = tg.matRow = tb.matRow = m_.row;\n'
+                 '      tr.matW = tg.matW = tb.matW = m_.w; tr.matH = tg.matH = tb.matH = m_.h;\n'
+                 '      tr.msrc = tg.msrc = tb.msrc = m_.src; }\n'
                  '    // releve par image (la dominante de la cle peau) : p_X = -1\n'
                  '    float skg[3];\n'
                  '    { const float3 g_ = dctl_transform(P, W, H, -1, -1, tr, tg, tb);\n'
@@ -368,6 +375,52 @@ def emit_cpu(ns, dctl_name, pblock, body, texture):
                  '          }\n'
                  '        tr.skk = tg.skk = tb.skk = skk_.data();\n'
                  '        tr.skk_g0 = tg.skk_g0 = tb.skk_g0 = g0; tr.skk_nx = tg.skk_nx = tb.skk_nx = nx;\n'
+                 '      } }\n'
+                 '    // V2.1 : le fond de peau (Evenness / Shine / Tone Match) pour les lignes\n'
+                 '    // de cette bande : p_X = -6 son pas, -4 un point de la petite grille,\n'
+                 '    // -5 un point de la grande (elle lit la petite)\n'
+                 '    std::vector<float> skbs_, skbm_, skbl_;\n'
+                 '    { const float3 i_ = dctl_transform(P, W, H, -6, 0, tr, tg, tb);\n'
+                 '      const int B = (int)i_.x;\n'
+                 '      if (i_.y > 1.5f && B > 0 && rowEnd > rowBegin) {\n'
+                 '        const int KM = 2, RM = 9, KL = 4, RL = 24;\n'
+                 '        const int nbx = (W - 1) / B + 1, nby = (H - 1) / B + 1;\n'
+                 '        const int nmx = (nbx - 1) / KM + 1, nmy = (nby - 1) / KM + 1;\n'
+                 '        const int nlx = (nbx - 1) / KL + 1, nly = (nby - 1) / KL + 1;\n'
+                 '        const int ya = flipY ? (H - rowEnd) : rowBegin, yb = flipY ? (H - 1 - rowBegin) : (rowEnd - 1);\n'
+                 '        int m0 = ya / (B * KM); if (m0 > nmy - 1) m0 = nmy - 1;\n'
+                 '        int m1 = yb / (B * KM) + 1; if (m1 > nmy - 1) m1 = nmy - 1;\n'
+                 '        int l0 = ya / (B * KL); if (l0 > nly - 1) l0 = nly - 1;\n'
+                 '        int l1 = yb / (B * KL) + 1; if (l1 > nly - 1) l1 = nly - 1;\n'
+                 '        int s0 = m0 * KM - RM; if (l0 * KL - RL < s0) s0 = l0 * KL - RL; if (s0 < 0) s0 = 0;\n'
+                 '        int s1 = m1 * KM + RM; if (l1 * KL + RL > s1) s1 = l1 * KL + RL; if (s1 > nby - 1) s1 = nby - 1;\n'
+                 '        float o_[4] = {0.0f, 0.0f, 0.0f, 0.0f};\n'
+                 '        tr.skbw = tg.skbw = tb.skbw = o_;\n'
+                 '        skbs_.resize((size_t)(s1 - s0 + 1) * nbx * 4);\n'
+                 '        for (int gy = s0; gy <= s1; ++gy)\n'
+                 '          for (int gx = 0; gx < nbx; ++gx) {\n'
+                 '            dctl_transform(P, W, H, -4, gy * nbx + gx, tr, tg, tb);\n'
+                 '            float* d_ = &skbs_[((size_t)(gy - s0) * nbx + gx) * 4];\n'
+                 '            d_[0] = o_[0]; d_[1] = o_[1]; d_[2] = o_[2]; d_[3] = o_[3];\n'
+                 '          }\n'
+                 '        tr.skbS = tg.skbS = tb.skbS = skbs_.data(); tr.skbS0 = tg.skbS0 = tb.skbS0 = s0;\n'
+                 '        skbm_.resize((size_t)(m1 - m0 + 1) * nmx * 4);\n'
+                 '        for (int gy = m0; gy <= m1; ++gy)\n'
+                 '          for (int gx = 0; gx < nmx; ++gx) {\n'
+                 '            dctl_transform(P, W, H, -5, gy * nmx + gx, tr, tg, tb);\n'
+                 '            float* d_ = &skbm_[((size_t)(gy - m0) * nmx + gx) * 4];\n'
+                 '            d_[0] = o_[0]; d_[1] = o_[1]; d_[2] = o_[2]; d_[3] = o_[3];\n'
+                 '          }\n'
+                 '        tr.skbM = tg.skbM = tb.skbM = skbm_.data(); tr.skbM0 = tg.skbM0 = tb.skbM0 = m0;\n'
+                 '        skbl_.resize((size_t)(l1 - l0 + 1) * nlx * 4);\n'
+                 '        for (int gy = l0; gy <= l1; ++gy)\n'
+                 '          for (int gx = 0; gx < nlx; ++gx) {\n'
+                 '            dctl_transform(P, W, H, -7, gy * nlx + gx, tr, tg, tb);\n'
+                 '            float* d_ = &skbl_[((size_t)(gy - l0) * nlx + gx) * 4];\n'
+                 '            d_[0] = o_[0]; d_[1] = o_[1]; d_[2] = o_[2]; d_[3] = o_[3];\n'
+                 '          }\n'
+                 '        tr.skbL = tg.skbL = tb.skbL = skbl_.data(); tr.skbL0 = tg.skbL0 = tb.skbL0 = l0;\n'
+                 '        tr.skbw = tg.skbw = tb.skbw = nullptr;\n'
                  '      } }\n')
         call = 'dctl_transform(P, W, H, x, y, tr, tg, tb)'
     else:

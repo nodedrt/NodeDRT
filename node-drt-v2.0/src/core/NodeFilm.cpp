@@ -56,7 +56,7 @@ std::string filmPath()
 
 FilmData& film()
 {
-    static std::mutex m;
+    static std::mutex& m = *new std::mutex;   // jamais detruit (compilations en tache de fond a la sortie)
     static FilmData d;
     std::lock_guard<std::mutex> lock(m);
     if (d.tried) return d;
